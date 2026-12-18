@@ -173,8 +173,9 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-  .block-container { padding-top: 1.15rem; padding-bottom: 2.5rem; max-width: 1420px; }
-  header[data-testid="stHeader"] { background: rgba(255,255,255,0.92); border-bottom: 1px solid #E2E8F0; }
+  .block-container { padding-top: 1.8rem !important; padding-bottom: 2.5rem; max-width: 1420px; }
+  header[data-testid="stHeader"] { background: transparent !important; border-bottom: none !important; }
+  [data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu, footer { display: none !important; }
 
   /* Executive Masthead */
   .masthead {
