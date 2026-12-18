@@ -44,6 +44,17 @@ _SPEC_SUB_RE = re.compile(r"(?:NO[₃3]_(denit|e)|NH[₄4]_(e)|NOx_(nit))")
 _GEN_SUB_RE  = re.compile(r"(?<!\w)([A-Za-zΑ-Ωα-ωΔΣ·]+)_([A-Za-zΑ-Ωα-ω0-9]+(?:,[A-Za-zΑ-Ωα-ω0-9]+)*)")
 
 
+_GREEK_UPPER_MAP = str.maketrans(
+    "αβγδεζηθικλμνξοπρσςτυφχψωάέήίόύώϊϋΐΰΆΈΉΊΌΎΏ",
+    "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΣΤΥΦΧΨΩΑΕΗΙΟΥΩΪΫΪΫΑΕΗΙΟΥΩ",
+)
+
+
+def greek_upper(text: str) -> str:
+    """Μετατρέπει ελληνικά σε κεφαλαία ΧΩΡΙΣ τόνους (διατηρώντας διαλυτικά και μονάδες όπως kWp)."""
+    return str(text).translate(_GREEK_UPPER_MAP)
+
+
 def fmt_sub_html(text: str) -> str:
     """Escapes text safely and renders engineering '_' indices as real HTML <sub> subscripts."""
     esc = html.escape(str(text))
@@ -208,7 +219,7 @@ CUSTOM_CSS = """
     margin-bottom: 0.95rem;
     box-shadow: 0 2px 10px rgba(15,41,66,0.12);
   }
-  .masthead-kicker { font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: #B7D4E8; font-weight: 600; margin-bottom: 0.2rem; }
+  .masthead-kicker { font-size: 0.75rem; letter-spacing: 0.09em; color: #B7D4E8; font-weight: 600; margin-bottom: 0.2rem; }
   .masthead-title  { font-size: 1.46rem; font-weight: 700; margin: 0; line-height: 1.25; }
   .masthead-sub    { font-size: 0.85rem; color: #DCE8F2; margin-top: 0.28rem; }
 
@@ -225,7 +236,7 @@ CUSTOM_CSS = """
   .kpi-card.green { border-left-color: #1E6F50; }
   .kpi-card.amber { border-left-color: #B7791F; }
   .kpi-card.red   { border-left-color: #B83227; }
-  .kpi-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: #52606D; font-weight: 700; }
+  .kpi-label { font-size: 0.72rem; letter-spacing: 0.04em; color: #52606D; font-weight: 700; }
   .kpi-value { font-size: 1.40rem; font-weight: 700; color: #0F2942; margin: 0.14rem 0; font-variant-numeric: tabular-nums; }
   .kpi-note  { font-size: 0.76rem; color: #616E7C; line-height: 1.3; }
 
@@ -233,7 +244,6 @@ CUSTOM_CSS = """
   .nav-wrap-title {
     font-size: 0.78rem;
     font-weight: 700;
-    text-transform: uppercase;
     letter-spacing: 0.06em;
     color: #52606D;
     margin: 0.5rem 0 0.35rem 0;
@@ -354,7 +364,6 @@ CUSTOM_CSS = """
   .map-legend-col h4 {
     margin: 0 0 0.4rem 0;
     font-size: 0.80rem;
-    text-transform: uppercase;
     letter-spacing: 0.05em;
     color: #0F2942;
     border-bottom: 1.5px solid #DCE3EA;
@@ -410,7 +419,7 @@ def fmt_gr(val, dec=1):
 def kpi_html(cards):
     items = ""
     for cls, lbl, val, note in cards:
-        items += f'<div class="kpi-card {cls}"><div class="kpi-label">{fmt_sub_html(lbl)}</div><div class="kpi-value">{fmt_sub_html(val)}</div><div class="kpi-note">{fmt_sub_html(note)}</div></div>'
+        items += f'<div class="kpi-card {cls}"><div class="kpi-label">{fmt_sub_html(greek_upper(lbl))}</div><div class="kpi-value">{fmt_sub_html(val)}</div><div class="kpi-note">{fmt_sub_html(note)}</div></div>'
     return f'<div class="kpi-grid">{items}</div>'
 
 # ------------------------------------------------------------------------------
@@ -549,7 +558,7 @@ NAV_ITEMS = [
     (6, "7. Οικονομικά, ΑΠΕ & LCC"),
 ]
 
-st.markdown('<div class="nav-wrap-title">Επιλογή Ενότητας Μελέτης (όλες άμεσα ορατές — χωρίς οριζόντιο scroll)</div>', unsafe_allow_html=True)
+st.markdown('<div class="nav-wrap-title">ΕΠΙΛΟΓΗ ΕΝΟΤΗΤΑΣ ΜΕΛΕΤΗΣ (ΟΛΕΣ ΑΜΕΣΑ ΟΡΑΤΕΣ — ΧΩΡΙΣ ΟΡΙΖΟΝΤΙΟ SCROLL)</div>', unsafe_allow_html=True)
 
 _btn_w = _width_kwargs(st.button)
 row1_cols = st.columns(4, gap="small")
@@ -754,7 +763,7 @@ if sec == 0:
         f"""
         <div class="map-legend-grid">
           <div class="map-legend-col">
-            <h4>Αγωγοί Συλλογής &amp; Επαναχρησιμοποίησης</h4>
+            <h4>ΑΓΩΓΟΙ ΣΥΛΛΟΓΗΣ &amp; ΕΠΑΝΑΧΡΗΣΙΜΟΠΟΙΗΣΗΣ</h4>
             <div class="leg-item"><span class="leg-line" style="background:#C0392B;"></span><span>Αγωγός με Αντλία (ανηφόρα): Γαββαθάς (+4 m) → Διαστ. Κάμπου ({d_ga_up:.1f} km)</span></div>
             <div class="leg-item"><span class="leg-line" style="background:#E74C3C;"></span><span>Αγωγός με Αντλία (ανηφόρα): Υπάρχουσα ΕΕΛ → Διαστ. Γαββαθά ({d_ex_up:.1f} km)</span></div>
             <div class="leg-item"><span class="leg-line" style="background:#1F618D;"></span><span>Φυσική Ροή (βαρύτητα): Άντισσα (+280 m) → Διαστ. Γαββαθά → Κάμπος ({d_an_k:.1f} km)</span></div>
@@ -764,7 +773,7 @@ if sec == 0:
             <div class="leg-item"><span class="leg-line" style="background:#1E8449;height:5px;"></span><span>Αγωγός Επαναχρησιμοποίησης (φυσική ροή ~{d_re_m:.0f} m): Νέα ΕΕΛ → Ταμιευτήρας &amp; MAR</span></div>
           </div>
           <div class="map-legend-col">
-            <h4>Οικισμοί, Κόμβοι &amp; Υποδομές ΕΕΛ</h4>
+            <h4>ΟΙΚΙΣΜΟΙ, ΚΟΜΒΟΙ &amp; ΥΠΟΔΟΜΕΣ ΕΕΛ</h4>
             <div class="leg-item"><span class="leg-dot" style="background:#0F2942;"></span><span>Εξυπηρετούμενοι Οικισμοί (Άντισσα, Τζίθρα, Λιώτα, Γαββαθάς)</span></div>
             <div class="leg-item"><span class="leg-dot" style="background:#C0392B;"></span><span>Διασταύρωση Γαββαθά (Τέλος Άντλησης Υπάρχ. ΕΕΛ → Φυσική Ροή)</span></div>
             <div class="leg-item"><span class="leg-dot" style="background:#0B5394;"></span><span>Διασταύρωση Κάμπου (+45 m · Μετάβαση σε 100% Φυσική Ροή)</span></div>
