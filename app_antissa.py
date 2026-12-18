@@ -9,6 +9,7 @@ import inspect
 import json
 import math
 import os
+import re
 import urllib.request
 import numpy as np
 import pandas as pd
@@ -38,6 +39,27 @@ def show_plotly(fig):
     st.plotly_chart(fig, **_width_kwargs(st.plotly_chart))
 
 
+
+_SPEC_SUB_RE = re.compile(r"(?:NO[₃3]_(denit|e)|NH[₄4]_(e)|NOx_(nit))")
+_GEN_SUB_RE  = re.compile(r"(?<!\w)([A-Za-zΑ-Ωα-ωΔΣ·]+)_([A-Za-zΑ-Ωα-ω0-9]+(?:,[A-Za-zΑ-Ωα-ω0-9]+)*)")
+
+
+def fmt_sub_html(text: str) -> str:
+    """Escapes text safely and renders engineering '_' indices as real HTML <sub> subscripts."""
+    esc = html.escape(str(text))
+    def _repl_spec(m):
+        full = m.group(0)
+        if full.startswith("NOx_"):
+            return f"NO<sub>x,{m.group(3)}</sub>"
+        if full.startswith("NO"):
+            return f"NO<sub>3,{m.group(1)}</sub>"
+        if full.startswith("NH"):
+            return f"NH<sub>4,{m.group(2)}</sub>"
+        return full
+    esc = _SPEC_SUB_RE.sub(_repl_spec, esc)
+    esc = _GEN_SUB_RE.sub(r"\1<sub>\2</sub>", esc)
+    return esc
+
 def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last=False, col_widths=None):
     """Renders a crisp, full-width, wrap-friendly HTML engineering table (ZERO horizontal scrollbar)."""
     right_cols = set(right_cols or [])
@@ -48,7 +70,7 @@ def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last
     for i, h in enumerate(headers):
         al = "right" if i in right_cols else ("center" if i in badge_cols else "left")
         w_style = f"width:{col_widths[i]};" if i < len(col_widths) and col_widths[i] else ""
-        ths += f'<th style="text-align:{al};{w_style}">{html.escape(str(h))}</th>'
+        ths += f'<th style="text-align:{al};{w_style}">{fmt_sub_html(h)}</th>'
 
     trs = ""
     n_rows = len(rows)
@@ -69,7 +91,7 @@ def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last
                 else:
                     cell_html = html.escape(s)
             else:
-                cell_html = html.escape(s)
+                cell_html = fmt_sub_html(s)
             tds += f'<td style="text-align:{al};">{cell_html}</td>'
         trs += f'<tr class="{row_cls}">{tds}</tr>'
 
@@ -316,6 +338,7 @@ CUSTOM_CSS = """
   .badge.fail { background: #FCE8E6; color: #A50E0E; border: 1px solid #F5C2BE; }
   .badge.warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
 
+  sub { font-size: 0.74em; line-height: 0; position: relative; vertical-align: baseline; bottom: -0.22em; }
   @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 """
@@ -342,7 +365,7 @@ def fmt_gr(val, dec=1):
 def kpi_html(cards):
     items = ""
     for cls, lbl, val, note in cards:
-        items += f'<div class="kpi-card {cls}"><div class="kpi-label">{lbl}</div><div class="kpi-value">{val}</div><div class="kpi-note">{note}</div></div>'
+        items += f'<div class="kpi-card {cls}"><div class="kpi-label">{fmt_sub_html(lbl)}</div><div class="kpi-value">{fmt_sub_html(val)}</div><div class="kpi-note">{fmt_sub_html(note)}</div></div>'
     return f'<div class="kpi-grid">{items}</div>'
 
 # ------------------------------------------------------------------------------
@@ -459,7 +482,7 @@ st.markdown(
         ("navy", "Μέση / Αιχμή Παροχής", f"{fmt_gr(SIM['flows']['Q_avg_d'],0)} m³/d",
          f"Αιχμή: {fmt_gr(SIM['flows']['Q_peak_h'],1)} m³/h • {PE_sim:,} ΙΚ ({'1/2 γραμμές' if modular_half else '2/2 γραμμές'})".replace(",", ".")),
         (status_cls, "Συμμόρφωση ΚΥΑ & M&E", f"{n_pass} / {n_tot} PASS",
-         f"TN = {fmt_gr(SIM['biological']['TN_e_mgL'],1)} mg/L (≤15) • C·t_peak = {fmt_gr(SIM['disinfection']['Ct_peak'],1)}"),
+         f"TN_e = {fmt_gr(SIM['biological']['TN_e_mgL'],1)} mg/L (≤15) • C·t_peak = {fmt_gr(SIM['disinfection']['Ct_peak'],1)}"),
         ("green", "Κάλυψη Ελαιώνα & MAR", f"{fmt_gr(SIM['reuse_balance']['olive_stremmata'],0)} στρ.",
          f"~{fmt_gr(SIM['reuse_balance']['olive_trees'],0)} ελαιόδεντρα • MAR: {fmt_gr(SIM['reuse_balance']['V_MAR_yr'],0)} m³/έτος"),
         ("amber", "Εξοικονόμηση Ενέργειας VFD", f"{fmt_gr(SIM['aeration']['vfd_savings_pct'],1)} %",
@@ -811,7 +834,7 @@ elif sec == 2:
 # SECTION 3: HYDRAULIC PROFILE & 24h VFD BLOWER SIMULATION
 # ==============================================================================
 elif sec == 3:
-    st.markdown('<div class="sec-title">1. Υδραυλικό Προφίλ ΕΕΛ (100% Φυσική Ροή εντός Εγκατάστασης, Σh_L = 2,30 m)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec-title">1. Υδραυλικό Προφίλ ΕΕΛ (100% Φυσική Ροή εντός Εγκατάστασης, Σh<sub>L</sub> = 2,30 m)</div>', unsafe_allow_html=True)
     hp = SIM["hydraulic_profile"]
     u_short = [
         "Φρεάτιο\nΕισόδου", "Κόσκινο /\nΕσχάρωση", "Αεριζόμενος\nΑμμοσυλλέκτης",
@@ -885,7 +908,7 @@ elif sec == 4:
     fig_fs.add_vrect(x0=1425, x1=1800, fillcolor="rgba(184,50,39,0.09)", line_width=0)
     fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v1, name="Αρχική v1 Χλωρίωση (10,2 m³ — bottleneck 1.110 ΙΚ)", line=dict(color="#E67E22", dash="dot", width=2.5)))
     fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v2, name="Βελτιστοποιημένη v2 Χλωρίωση (13,1 m³)", line=dict(color="#B83227", dash="dash", width=3.0)))
-    fig_fs.add_trace(go.Scatter(x=pe_f, y=sor_f, name="Δευτ. Καθίζηση SOR_peak (% ορίου 32)", line=dict(color="#0F2942", width=2.8)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=sor_f, name="Δευτ. Καθίζηση SOR<sub>peak</sub> (% ορίου 32)", line=dict(color="#0F2942", width=2.8)))
     fig_fs.add_trace(go.Scatter(x=pe_f, y=olr_f, name="Βιολογική OLR (% ορίου 0,30)", line=dict(color="#1E6F50", width=2.8)))
     fig_fs.add_hline(y=100, line_color="#111111", line_dash="dot", line_width=1.8)
     fig_fs.add_vline(x=1143, line_color="#6C3483", line_dash="dashdot", line_width=1.8)
