@@ -1,0 +1,286 @@
+{
+  "project": {
+    "title": "Μελέτη Βασικού Σχεδιασμού Εγκατάστασης Επεξεργασίας Λυμάτων (ΕΕΛ) Άντισσας – Τζίθρας – Κάμπου – Γαββαθά – Λιώτας (Δήμος Δυτικής Λέσβου) για Επαναχρησιμοποίηση σε Περιορισμένη Άρδευση Ελαιώνων & Ανάσχεση Υφαλμύρινσης",
+    "student": "Λευτέρης (5ο έτος, Τμήμα Μηχανολόγων Μηχανικών ΑΠΘ)",
+    "course": "Τ.Ε.Ν.Υ.Α. – Τεχνολογία Επεξεργασίας Νερού & Υγρών Αποβλήτων (2025-2026)",
+    "instructor": "Βασίλειος Διαμαντής",
+    "region": "Δ.Ε. Ερεσού - Αντίσσης, Δήμος Δυτικής Λέσβου, Π.Ε. Λέσβου (Υδατικό Διαμέρισμα EL14 – Νήσοι Αιγαίου)"
+  },
+  "geography_and_population": {
+    "settlements_served": [
+      {
+        "name": "Άντισσα",
+        "pop_2011": 908,
+        "pop_2021": 706,
+        "summer_extra_design": 74,
+        "lat": 39.233514,
+        "lon": 25.979961,
+        "elev_m": 280.0,
+        "conveyance": "Βαρυτικός συλλεκτήρας (φυσική ροή με φρεάτια πτώσης)"
+      },
+      {
+        "name": "Τζίθρα",
+        "pop_2011": 7,
+        "pop_2021": 4,
+        "summer_extra_design": 16,
+        "lat": 39.230303,
+        "lon": 25.996422,
+        "elev_m": 108.0,
+        "conveyance": "Κλάδος σύνδεσης προς κύριο συλλεκτήρα και από τη διασταύρωση φυσική ροή (βαρύτητα) προς Νέα ΕΕΛ"
+      },
+      {
+        "name": "Κάμπος",
+        "pop_2011": 101,
+        "pop_2021": 30,
+        "summer_extra_design": 24,
+        "lat": 39.269475,
+        "lon": 25.988131,
+        "elev_m": 45.0,
+        "conveyance": "Βαρυτικός συλλεκτήρας (φυσική ροή)"
+      },
+      {
+        "name": "Λυγερή (Λιώτα)",
+        "pop_2011": 43,
+        "pop_2021": 9,
+        "summer_extra_design": 24,
+        "lat": 39.269944,
+        "lon": 25.966997,
+        "elev_m": 85.0,
+        "conveyance": "Βαρυτικός συλλεκτήρας (φυσική ροή από πλαγιά Αμπαστού)"
+      },
+      {
+        "name": "Γαββαθάς",
+        "pop_2011": 90,
+        "pop_2021": 59,
+        "summer_extra_design": 54,
+        "lat": 39.282844,
+        "lon": 25.972875,
+        "elev_m": 4.0,
+        "conveyance": "Αντλιοστάσιο + αγωγός υπό πίεση (καταθλιπτικός) έως Διασταύρωση Κάμπου, και μετά φυσική ροή (βαρύτητα)"
+      }
+    ],
+    "settlements_excluded": [
+      {
+        "name": "Λάψαρνα",
+        "pop_2011": 0,
+        "pop_2021": 0,
+        "reason": "Απόσταση ~4,3 km από Γαββαθά σε δύσβατο παράκτιο ανάγλυφο + Χερσαίος Αρχαιολογικός Χώρος (Λάψαρνα–Σέλλες, ΥΑ ΥΠΠΟ) + μόνο διάσπαρτες εποχικές κατοικίες -> Μεμονωμένα στεγανά συστήματα (Άρθρο 4 & Σκέψη 8 Οδηγίας 2024/3019)."
+      },
+      {
+        "name": "Μονή Αγ. Ιωάννου Θεολόγου (Υψηλού)",
+        "pop_2011": 19,
+        "pop_2021": 5,
+        "reason": "Απομονωμένη ορεινή θέση (υψ. ~510 m) εκτός λεκάνης Κάμπου–Γαββαθά -> Αυτόνομο στεγανό/μικρό βιολογικό σύστημα (Άρθρο 4)."
+      },
+      {
+        "name": "Πεδινό",
+        "pop_2011": 37,
+        "pop_2021": 10,
+        "reason": "Απομακρυσμένη θέση εκτός υδρολογικής λεκάνης Κάμπου–Γαββαθά -> Μεμονωμένα στεγανά συστήματα (Άρθρο 4)."
+      }
+    ],
+    "wwtp_candidate_site": {
+      "name": "Νέα Υποψήφια Θέση Α – Κοντά στον Κάμπο (υφιστάμενο κτίριο νερού, υψ. ~28 m)",
+      "lat": 39.274442,
+      "lon": 25.999017,
+      "elev_m": 28.0,
+      "note": "Συντεταγμένες 39°16'27.99\"N 25°59'56.46\"E. Διαθέτει υφιστάμενο κτίριο/υποδομή νερού (πρόσβαση, ρεύμα, εγγύτητα σε ελαιώνες). Απαιτείται έλεγχος ζώνης προστασίας αν πρόκειται για υδρευτική γεώτρηση (Π.Δ. 51/2007)."
+    },
+    "pop_2011_total_4": 1142,
+    "pop_2021_total_4": 804,
+    "decade_decline_pct": -29.7,
+    "pop_summer_extra_design": 192,
+    "PE_design": 1000,
+    "tourism_context_lesvos": {
+      "intl_summer_arrivals_2023": 54040,
+      "intl_summer_arrivals_2024": 76868,
+      "intl_summer_arrivals_2025": 82641,
+      "intl_summer_arrivals_2026": 76081,
+      "turkey_arrivals_8m_2026_gt": 100000
+    },
+    "existing_wwtp_site": {
+      "name": "Υφιστάμενη ΕΕΛ Άντισσας (ΔΕΥΑΛ) – Κάτω από Τζίθρα, παρόχθια ποταμού Βούλγαρη",
+      "lat": 39.238678,
+      "lon": 25.996506,
+      "elev_m": 80.0,
+      "note": "Αξιολογείται συγκριτικά με τη νέα προτεινόμενη θέση στον Κάμπο (υψ. 28 m) στο Κεφάλαιο 8."
+    },
+    "pop_2011_total_5": 1149,
+    "pop_2021_total_5": 808
+  },
+  "flows": {
+    "q_spec_L_PE_d": 150.0,
+    "K_d": 1.5,
+    "K_h": 2.5,
+    "K_min": 0.25,
+    "Q_avg_d_m3d": 150.0,
+    "Q_max_d_m3d": 225.0,
+    "Q_avg_h_m3h": 6.25,
+    "Q_peak_h_m3h": 15.625,
+    "Q_min_h_m3h": 1.5625,
+    "Q_winter_avg_d_m3d": 119.25,
+    "T_design_summer_C": 22.0,
+    "T_design_standard_C": 20.0,
+    "T_design_winter_C": 12.0
+  },
+  "influent_quality": {
+    "COD_mgL": 500.0,
+    "BOD5_mgL": 250.0,
+    "BOD5_typo_note": "Στον πίνακα σελ. 2 της εκφώνησης αναγράφεται εκ παραδρομής 50 mg/L, ενώ σε όλα τα παραδείγματα (σελ. 3, 7, 13, 14) και στον λόγο COD/BOD5=2,0 χρησιμοποιείται 250 mg/L.",
+    "TSS_mgL": 250.0,
+    "TSS_settleable_mgL": 187.5,
+    "TSS_non_settleable_mgL": 62.5,
+    "TSS_non_settleable_typo_note": "Στον πίνακα σελ. 2 αναγράφεται 52,5 mg/L αντί 62,5 mg/L (25% × 250).",
+    "NH4_N_mgL": 50.0,
+    "TN_in_mgL": 55.0,
+    "PO4_3_mgL": 5.0,
+    "E_coli_in_per100mL": 10000000.0,
+    "E_coli_sec_per100mL": 100000.0
+  },
+  "effluent_limits": {
+    "framework": "ΚΥΑ 145116/2011 (Παράρτημα Ι, Πίνακας 1) & Οδηγία (ΕΕ) 2024/3019 (Άρθρα 3, 6, 15, Παράρτημα Ι Πίνακας 1)",
+    "BOD5_max_mgL": 25.0,
+    "COD_max_mgL": 125.0,
+    "TSS_max_mgL": 35.0,
+    "TN_max_mgL_general": 45.0,
+    "TN_max_mgL_storage_or_MAR": 15.0,
+    "E_coli_median_per100mL": 200,
+    "E_coli_small_under2000_note": 1000,
+    "chlorination_Ct_min_mg_min_L": 30.0,
+    "chlorination_t_min_min": 30.0,
+    "chlorination_LW_min": 40.0,
+    "chlorination_residual_irrigation_safe_mgL": 1.0,
+    "UV_dose_min_mWs_cm2": 70.0,
+    "UV_transmittance_max_pct": 50.0
+  },
+  "selected_process_train": {
+    "pretreatment": "Μηχανική λεπτή εσχάρα / περιστρεφόμενο κόσκινο (3–6 mm) + χειροκίνητη bypass + προκατασκευασμένος αεριζόμενος αμμοσυλλέκτης-λιποσυλλέκτης + ηλεκτρομαγνητικό παροχόμετρο",
+    "primary_clarifier": false,
+    "equalization_influent": false,
+    "biological": "Παρατεταμένος Αερισμός με Προ-Ανοξική Ζώνη (MLE / Pre-Denitrification) για TN ≤ 15 mg/L, φυσητήρες με VFD inverters και έλεγχο DO/ORP",
+    "secondary_clarifier": "Κυκλική δεξαμενή δευτεροβάθμιας καθίζησης με περιμετρικό υπερχειλιστή, αντλίες RAS/WAS (1+1)",
+    "disinfection_primary": "Χλωρίωση με NaOCl (δεξαμενή επαφής μαιανδρικής εμβολοειδούς ροής L/W ≥ 40, t ≥ 45–60 min, C_res ≈ 0,8–1,0 mg/L)",
+    "disinfection_alternative_compared": "Ακτινοβολία UV (λαμπτήρες χαμηλής πίεσης 254 nm, δόση ≥ 70 mWs/cm², UVT ≤ 50%)",
+    "post_storage_and_reuse": "Ταμιευτήρας αποθήκευσης ανακτημένου νερού (χειμερινή αποθήκευση για θερινή στάγδην άρδευση ελαιώνων & ζωοτροφών) + Λεκάνη επιφανειακής διήθησης (MAR) για χειμερινό εμπλουτισμό αλλουβιακού υδροφορέα & ανάσχεση υφαλμύρινσης",
+    "sludge_line": "Πάχυνση βαρύτητας / αποθήκευση σταθεροποιημένης ιλύος + Κλίνες ηλιακής ξήρανσης (αξιοποίηση ηλιοφάνειας Λέσβου)",
+    "energy_optimization": "VFD στους φυσητήρες + Φωτοβολταϊκό Net-Billing (απόρριψη μικροϋδροηλεκτρικού λόγω μικρής παροχής 1,74 L/s)"
+  },
+  "bibliography": [
+    {
+      "id": "B1",
+      "ref": "Οδηγία (ΕΕ) 2024/3019 του Ευρωπαϊκού Κοινοβουλίου και του Συμβουλίου, της 27ης Νοεμβρίου 2024, για την επεξεργασία των αστικών λυμάτων (αναδιατύπωση), ΕΕ L, 12.12.2024."
+    },
+    {
+      "id": "B2",
+      "ref": "ΚΥΑ οικ. 145116/2011 (ΦΕΚ 354/Β/8.3.2011), Καθορισμός μέτρων, όρων και διαδικασιών για την επαναχρησιμοποίηση επεξεργασμένων υγρών αποβλήτων και άλλες διατάξεις (όπως τροποποιήθηκε με την ΚΥΑ 191002/2013)."
+    },
+    {
+      "id": "B3",
+      "ref": "ΚΥΑ 5673/400/1997 (ΦΕΚ 192/Β/14.3.1997), Μέτρα και όροι για την επεξεργασία αστικών λυμάτων."
+    },
+    {
+      "id": "B4",
+      "ref": "Κανονισμός (ΕΕ) 2020/741 του Ευρωπαϊκού Κοινοβουλίου και του Συμβουλίου, της 25ης Μαΐου 2020, σχετικά με τις ελάχιστες απαιτήσεις για την επαναχρησιμοποίηση των υδάτων (ΕΕ L 177/32)."
+    },
+    {
+      "id": "B5",
+      "ref": "ΕΛΣΤΑΤ (2024). Αποτελέσματα Απογραφής Πληθυσμού-Κατοικιών 2021: Μόνιμος Πληθυσμός κατά Οικισμό (Δήμος Δυτικής Λέσβου, Δ.Ε. Ερεσού-Αντίσσης)."
+    },
+    {
+      "id": "B6",
+      "ref": "Metcalf & Eddy / Tchobanoglous, G., Burton, F. L., & Stensel, H. D. (2003). Wastewater Engineering: Treatment and Reuse (4th ed.). McGraw-Hill, New York."
+    },
+    {
+      "id": "B7",
+      "ref": "Metcalf & Eddy | AECOM (2014). Wastewater Engineering: Treatment and Resource Recovery (5th ed.). McGraw-Hill Education."
+    },
+    {
+      "id": "B8",
+      "ref": "Ayers, R. S., & Westcot, D. W. (1985). Water Quality for Agriculture. FAO Irrigation and Drainage Paper 29 (Rev. 1). Food and Agriculture Organization of the United Nations, Rome."
+    },
+    {
+      "id": "B9",
+      "ref": "Asano, T., Burton, F. L., Leverenz, H. L., Tsuchihashi, R., & Tchobanoglous, G. (2007). Water Reuse: Issues, Technologies, and Applications. McGraw-Hill, New York."
+    },
+    {
+      "id": "B10",
+      "ref": "Διαμαντής, Β. (2026). Σημειώσεις Μαθήματος Τ.Ε.Ν.Υ.Α.: Άσκηση Σχεδιασμού ΕΕΛ & Επαναχρησιμοποίηση Υγρών Αποβλήτων. Τμήμα Μηχανολόγων Μηχανικών ΑΠΘ."
+    },
+    {
+      "id": "B11",
+      "ref": "Gikas, P., & Tchobanoglous, G. (2009). Sustainable use of water in the Aegean Islands. Journal of Environmental Management, 90(8), 2601–2611."
+    },
+    {
+      "id": "B12",
+      "ref": "ΥΠΕΝ / ΕΓΥ. Σχέδιο Διαχείρισης Λεκανών Απορροής Ποταμών Υδατικού Διαμερίσματος Νήσων Αιγαίου (EL14) – Αναθεώρηση & Πιέσεις Υπόγειων Υδροφορέων Λέσβου."
+    },
+    {
+      "id": "B13",
+      "ref": "Kizos, T., Plieninger, T., & Schaich, H. (2013) & Vulnerability Assessment of Water Resources for Lesvos Island, Greece (Hydrogeological structure: Miocene volcanic rocks & coastal Quaternary alluvial aquifers)."
+    },
+    {
+      "id": "B14",
+      "ref": "Gratziou, M., Tsalkatidou, M., & Kotsovinos, N. (2006). Economic evaluation of small capacity sewage processing units in Greece. Global NEST Journal, 8(1), 52–60."
+    },
+    {
+      "id": "B15",
+      "ref": "Badon Ghyben, W. (1888) & Herzberg, A. (1901); Todd, D. K., & Mays, L. W. (2005). Groundwater Hydrology (3rd ed.). John Wiley & Sons (Σχέση Ghyben–Herzberg για υφαλμύρινση παράκτιων υδροφορέων)."
+    },
+    {
+      "id": "B16",
+      "ref": "ΕΕΤΑΑ (Ελληνική Εταιρεία Τοπικής Ανάπτυξης και Αυτοδιοίκησης). Διοικητικές Μεταβολές Οικισμών Ν. Λέσβου: Μετονομασία οικισμού Λιώτα σε Λυγερή (19.03.1961)."
+    },
+    {
+      "id": "B17",
+      "ref": "ΕΛΣΤΑΤ (2014). Απογραφή Πληθυσμού–Κατοικιών 2011 (ΦΕΚ 698/Β/2014) – Σύγκριση δεκαετίας 2011–2021 για Δ.Κ. Αντίσσης."
+    },
+    {
+      "id": "B18",
+      "ref": "Fraport Greece / Στοιχεία Διεθνών Θερινών Αφίξεων Λέσβου 2023–2026 (54.040 → 76.868 → 82.641 → 76.081 διεθνείς αφίξεις· >100.000 αφίξεις από Τουρκία το 8μηνο 2026)."
+    },
+    {
+      "id": "B19",
+      "ref": "Π.Δ. 51/2007 (ΦΕΚ 54/Α/2007) & ΚΥΑ 39626/2208/2009 (Οδηγία 2006/118/ΕΚ) για την προστασία υπόγειων υδάτων από ρύπανση και υποβάθμιση."
+    },
+    {
+      "id": "B20",
+      "ref": "Δήμος Δυτικής Λέσβου / ΠΕΠ Βορείου Αιγαίου ΕΣΠΑ 2021–2027 & ΔΕΥΑΛ – Στοιχεία ενταγμένων έργων υποδομών και τιμολογιακής πολιτικής ύδρευσης/άρδευσης."
+    },
+    {
+      "id": "B21",
+      "ref": "Natura 2000 GR4110003 «Λέσβος: Δυτική Χερσόνησος – Απολιθωμένο Δάσος» (ΥΠΕΝ) – Περιβαλλοντική ευαισθησία Δυτικής Λέσβου."
+    },
+    {
+      "id": "B22",
+      "ref": "Siatou, A., Manali, A., & Gikas, P. (2020). Energy Consumption and Internal Distribution in Activated Sludge Wastewater Treatment Plants of Greece. Water, 12(4), 1204. https://doi.org/10.3390/w12041204"
+    },
+    {
+      "id": "B23",
+      "ref": "Nydrioti, I., et al. (2020). Energy Benchmarking and Optimization of Wastewater Treatment Plants in Greece. Environmental Sciences Proceedings (EWaS4), 2(1), 36. https://doi.org/10.3390/environsciproc2020002036"
+    },
+    {
+      "id": "B24",
+      "ref": "Tsagarakis, K. P., Mara, D. D., & Angelakis, A. N. (2003). Application of Cost Criteria for Selection of Municipal Wastewater Treatment Systems. Water, Air, and Soil Pollution, 142, 187–210."
+    },
+    {
+      "id": "B25",
+      "ref": "U.S. EPA (2013). Wastewater Management Fact Sheet: Energy Conservation & Dissolved Oxygen Control with VFDs (EPA 832-F-06-024 / 2013)."
+    },
+    {
+      "id": "B26",
+      "ref": "Ευρωπαϊκή Επιτροπή – JRC PVGIS (Photovoltaic Geographical Information System). Ηλιακή ακτινοβολία & ετήσια ειδική απόδοση Φ/Β Δυτικής Λέσβου (~1.650 kWh/kWp·έτος)."
+    },
+    {
+      "id": "B27",
+      "ref": "Πρόγραμμα HYDROUSA (Horizon 2020, Grant Agreement No. 776643) – ΕΜΠ, Πανεπιστήμιο Αιγαίου, ΔΕΥΑΛ & Δήμος Δυτικής Λέσβου: Πιλοτικές δράσεις επαναχρησιμοποίησης λυμάτων στην ΕΕΛ Άντισσας."
+    },
+    {
+      "id": "B28",
+      "ref": "ΚΥΑ 80568/4225/1991 (ΦΕΚ 641/Β/1991) σε συμμόρφωση με την Οδηγία 86/278/ΕΟΚ για τη χρησιμοποίηση ιλύος καθαρισμού λυμάτων στη γεωργία (συγκομποστοποίηση & όρια βαρέων μετάλλων)."
+    },
+    {
+      "id": "B29",
+      "ref": "ΥΠΕΝ / Σχέδιο Διαχείρισης Κινδύνων Πλημμύρας Υδατικού Διαμερίσματος Νήσων Αιγαίου (EL14) & στοιχεία τουριστικής επένδυσης Glamping 5* Λιώτας (Δήμος Δυτικής Λέσβου)."
+    }
+  ]
+}

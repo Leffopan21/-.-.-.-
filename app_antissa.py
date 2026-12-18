@@ -1,0 +1,1073 @@
+# -*- coding: utf-8 -*-
+"""
+app_antissa.py — Ψηφιακή Πλατφόρμα Μηχανικού Σχεδιασμού ΕΕΛ
+Άντισσα – Τζίθρα – Κάμπος – Γαββαθάς – Λιώτα (Δήμος Δυτικής Λέσβου, 1.000 ΙΚ)
+ΑΠΘ — Τμήμα Μηχανολόγων Μηχανικών — Μάθημα Τ.Ε.Ν.Υ.Α. (2025–2026)
+"""
+import html
+import inspect
+import json
+import math
+import os
+import urllib.request
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import streamlit as st
+
+import eel_engine
+
+# ------------------------------------------------------------------------------
+# Plotly 7+ (MapLibre Scattermap) & Streamlit 1.45+ Compatibility
+# ------------------------------------------------------------------------------
+_HAS_SCATTERMAP = hasattr(go, "Scattermap")
+ScatterMapTrace = go.Scattermap if _HAS_SCATTERMAP else go.Scattermapbox
+_MAP_LAYOUT_KEY = "map" if _HAS_SCATTERMAP else "mapbox"
+
+
+def _width_kwargs(fn):
+    """Uses modern width='stretch' on newer Streamlit, falls back cleanly on older versions."""
+    params = inspect.signature(fn).parameters
+    if "width" in params:
+        return {"width": "stretch"}
+    return {"use_container_width": True}
+
+
+def show_plotly(fig):
+    st.plotly_chart(fig, **_width_kwargs(st.plotly_chart))
+
+
+def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last=False, col_widths=None):
+    """Renders a crisp, full-width, wrap-friendly HTML engineering table (ZERO horizontal scrollbar)."""
+    right_cols = set(right_cols or [])
+    badge_cols = set(badge_cols or [])
+    col_widths = col_widths or []
+
+    ths = ""
+    for i, h in enumerate(headers):
+        al = "right" if i in right_cols else ("center" if i in badge_cols else "left")
+        w_style = f"width:{col_widths[i]};" if i < len(col_widths) and col_widths[i] else ""
+        ths += f'<th style="text-align:{al};{w_style}">{html.escape(str(h))}</th>'
+
+    trs = ""
+    n_rows = len(rows)
+    for r_idx, row in enumerate(rows):
+        row_cls = "tot-row" if (highlight_last and r_idx == n_rows - 1) else ("alt-row" if r_idx % 2 == 1 else "")
+        tds = ""
+        for c_idx, val in enumerate(row):
+            s = str(val)
+            al = "right" if c_idx in right_cols else ("center" if c_idx in badge_cols else "left")
+            if c_idx in badge_cols:
+                u = s.upper()
+                if "PASS" in u or "ΕΠΙΛΕΓΜ" in u or "ΒΕΛΤΙΣΤ" in u:
+                    cell_html = f'<span class="badge pass">{html.escape(s)}</span>'
+                elif "FAIL" in u or "ΑΠΟΡΡΙΠΤ" in u or "ΑΣΥΜΦΟΡ" in u:
+                    cell_html = f'<span class="badge fail">{html.escape(s)}</span>'
+                elif "WARN" in u or "CHECK" in u or "ΔΥΣΚΟΛ" in u:
+                    cell_html = f'<span class="badge warn">{html.escape(s)}</span>'
+                else:
+                    cell_html = html.escape(s)
+            else:
+                cell_html = html.escape(s)
+            tds += f'<td style="text-align:{al};">{cell_html}</td>'
+        trs += f'<tr class="{row_cls}">{tds}</tr>'
+
+    st.markdown(
+        f'<table class="eng-table"><thead><tr>{ths}</tr></thead><tbody>{trs}</tbody></table>',
+        unsafe_allow_html=True,
+    )
+
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    """Γεωδαιτική απόσταση σε μέτρα μεταξύ δύο σημείων (lat, lon)."""
+    r_earth = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
+    return 2.0 * r_earth * math.asin(math.sqrt(a))
+
+
+def polyline_length_km(lats, lons):
+    tot = 0.0
+    for i in range(len(lats) - 1):
+        tot += haversine_m(lats[i], lons[i], lats[i + 1], lons[i + 1])
+    return tot / 1000.0
+
+
+def find_first_merge_point(lats_branch, lons_branch, lats_main, lons_main, tol_m=50.0):
+    """
+    Εντοπίζει τον ακριβή πρώτο κόμβο όπου ο κλάδος (π.χ. Υπάρχουσα ΕΕΛ → Κάμπος)
+    συναντά τον κύριο επαρχιακό άξονα (Άντισσα → Κάμπος / Διασταύρωση Γαββαθά),
+    ώστε ο αγωγός με αντλία να σταματά ΑΚΡΙΒΩΣ στη διασταύρωση και μετά να είναι 100% φυσική ροή.
+    """
+    for i in range(len(lats_branch)):
+        blat, blon = lats_branch[i], lons_branch[i]
+        for j in range(len(lats_main)):
+            if haversine_m(blat, blon, lats_main[j], lons_main[j]) <= tol_m:
+                p_lats = lats_branch[:i] + [lats_main[j]]
+                p_lons = lons_branch[:i] + [lons_main[j]]
+                return p_lats, p_lons, (lats_main[j], lons_main[j]), True
+    return lats_branch, lons_branch, (lats_branch[-1], lons_branch[-1]), False
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def fetch_road_route(waypoints_tuple, attach_endpoints=True):
+    """
+    Fetches real road-following polyline from OpenStreetMap (OSRM public router)
+    so sewer pipelines follow the existing provincial/rural road network
+    and seamlessly attach to the exact origin/destination pins.
+    Falls back gracefully to straight waypoints if offline.
+    """
+    coords_str = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in waypoints_tuple)
+    url = f"https://router.project-osrm.org/route/v1/driving/{coords_str}?overview=full&geometries=geojson"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "EEL-Antissa-AUTh-TENYA/2.2"})
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data.get("code") == "Ok" and data.get("routes"):
+            geom = data["routes"][0]["geometry"]["coordinates"]
+            lats = [pt[1] for pt in geom]
+            lons = [pt[0] for pt in geom]
+            if attach_endpoints and lats:
+                if haversine_m(lats[0], lons[0], waypoints_tuple[0][0], waypoints_tuple[0][1]) > 5.0:
+                    lats = [waypoints_tuple[0][0]] + lats
+                    lons = [waypoints_tuple[0][1]] + lons
+                if haversine_m(lats[-1], lons[-1], waypoints_tuple[-1][0], waypoints_tuple[-1][1]) > 5.0:
+                    lats = lats + [waypoints_tuple[-1][0]]
+                    lons = lons + [waypoints_tuple[-1][1]]
+            dist_km = polyline_length_km(lats, lons)
+            return lats, lons, dist_km, True
+    except Exception:
+        pass
+    lats = [pt[0] for pt in waypoints_tuple]
+    lons = [pt[1] for pt in waypoints_tuple]
+    return lats, lons, polyline_length_km(lats, lons), False
+
+
+# ------------------------------------------------------------------------------
+# Exact Verified GPS Coordinates (DMS -> Decimal Degrees)
+# ------------------------------------------------------------------------------
+COORDS = {
+    "antissa":    (39.233514, 25.979961),  # 39°14'00.65"N 25°58'47.86"E
+    "existing":   (39.238678, 25.996506),  # 39°14'19.24"N 25°59'47.42"E (Υπάρχουσα ΕΕΛ Βούλγαρη)
+    "tzithra":    (39.230303, 25.996422),  # 39°13'49.09"N 25°59'47.12"E
+    "liota":      (39.269944, 25.966997),  # 39°16'11.80"N 25°58'01.19"E
+    "gavvathas":  (39.282844, 25.972875),  # 39°16'58.24"N 25°58'22.35"E
+    "kampos":     (39.269475, 25.988131),  # 39°16'10.11"N 25°59'17.27"E (Κάμπος / Κύρια Διασταύρωση)
+    "new_site":   (39.274442, 25.999017),  # 39°16'27.99"N 25°59'56.46"E (Νέα Θέση Α – υφιστάμενο κτίριο νερού)
+    "reservoir":  (39.272700, 26.002200),  # Παραπλεύρως Νέας Θέσης Α (~300 m) για Ταμιευτήρα 18.000 m³ & MAR
+    "lapsarna":   (39.278500, 26.018500),  # Λάψαρνα (Εκτός – Αρχαιολογικός χώρος)
+    "moni":       (39.222500, 25.948000),  # Μονή Υψηλού (Εκτός – +510 m)
+}
+
+# ------------------------------------------------------------------------------
+# Page Configuration & Clean Engineering CSS
+# ------------------------------------------------------------------------------
+st.set_page_config(
+    page_title="ΕΕΛ Άντισσας–Γαββαθά | Μελέτη Σχεδιασμού 1.000 ΙΚ (Τ.Ε.Ν.Υ.Α.)",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+CUSTOM_CSS = """
+<style>
+  .block-container { padding-top: 1.15rem; padding-bottom: 2.5rem; max-width: 1420px; }
+  header[data-testid="stHeader"] { background: rgba(255,255,255,0.92); border-bottom: 1px solid #E2E8F0; }
+
+  /* Executive Masthead */
+  .masthead {
+    background: linear-gradient(135deg, #0F2942 0%, #1B4366 65%, #1E5631 100%);
+    color: #FFFFFF;
+    padding: 1.15rem 1.55rem;
+    border-radius: 8px;
+    margin-bottom: 0.95rem;
+    box-shadow: 0 2px 10px rgba(15,41,66,0.12);
+  }
+  .masthead-kicker { font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; color: #B7D4E8; font-weight: 600; margin-bottom: 0.2rem; }
+  .masthead-title  { font-size: 1.46rem; font-weight: 700; margin: 0; line-height: 1.25; }
+  .masthead-sub    { font-size: 0.85rem; color: #DCE8F2; margin-top: 0.28rem; }
+
+  /* KPI Cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.8rem; margin: 0.45rem 0 0.85rem 0; }
+  .kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE3EA;
+    border-left: 4px solid #0F2942;
+    border-radius: 6px;
+    padding: 0.78rem 0.95rem;
+    box-shadow: 0 1px 3px rgba(15,41,66,0.05);
+  }
+  .kpi-card.green { border-left-color: #1E6F50; }
+  .kpi-card.amber { border-left-color: #B7791F; }
+  .kpi-card.red   { border-left-color: #B83227; }
+  .kpi-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: #52606D; font-weight: 700; }
+  .kpi-value { font-size: 1.40rem; font-weight: 700; color: #0F2942; margin: 0.14rem 0; font-variant-numeric: tabular-nums; }
+  .kpi-note  { font-size: 0.76rem; color: #616E7C; line-height: 1.3; }
+
+  /* Colored Navigation Grid Buttons (4 top + 3 bottom, NO scrolling) */
+  .nav-wrap-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #52606D;
+    margin: 0.5rem 0 0.35rem 0;
+  }
+  div.stButton > button[kind="secondary"] {
+    background: #EDF4FB;
+    color: #0F2942;
+    border: 1.5px solid #B7CFE5;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.88rem;
+    padding: 0.58rem 0.75rem;
+    transition: all 0.16s ease;
+    box-shadow: 0 1px 2px rgba(15,41,66,0.05);
+  }
+  div.stButton > button[kind="secondary"]:hover {
+    background: #D9E8F7;
+    border-color: #1B4366;
+    color: #0F2942;
+    transform: translateY(-1px);
+  }
+  div.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #0F2942 0%, #1E6F50 100%);
+    color: #FFFFFF;
+    border: 1.5px solid #0F2942;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    padding: 0.58rem 0.75rem;
+    box-shadow: 0 3px 8px rgba(15,41,66,0.18);
+  }
+
+  /* Section Titles */
+  .sec-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #0F2942;
+    border-bottom: 2px solid #0F2942;
+    padding-bottom: 0.25rem;
+    margin-top: 1.15rem;
+    margin-bottom: 0.75rem;
+  }
+
+  /* Technical Callouts */
+  .tech-note {
+    background: #F4F7FA;
+    border-left: 4px solid #1B4366;
+    padding: 0.82rem 1.05rem;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.88rem;
+    color: #1F2933;
+    margin: 0.65rem 0 0.9rem 0;
+    line-height: 1.52;
+  }
+  .tech-note.olive { background: #F1F8F5; border-left-color: #1E6F50; }
+  .tech-note.warn  { background: #FEF8EC; border-left-color: #B7791F; }
+
+  /* Full-Width Engineering Tables (No Horizontal Scroll) */
+  table.eng-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+    margin: 0.35rem 0 1.05rem 0;
+    background: #FFFFFF;
+    border: 1px solid #D9E2EC;
+    border-radius: 6px;
+    overflow: hidden;
+    table-layout: auto;
+  }
+  table.eng-table thead th {
+    background: #1B4366;
+    color: #FFFFFF;
+    font-weight: 600;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 2px solid #0F2942;
+    white-space: normal;
+  }
+  table.eng-table tbody td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #E4E9F0;
+    color: #1F2933;
+    vertical-align: middle;
+    word-wrap: break-word;
+    white-space: normal;
+    line-height: 1.38;
+  }
+  table.eng-table tbody tr.alt-row { background: #F8FAFC; }
+  table.eng-table tbody tr.tot-row { background: #E6EEF5; font-weight: 700; border-top: 2px solid #0F2942; }
+  table.eng-table tbody tr.tot-row td { color: #0F2942; }
+
+  /* Status Badges */
+  .badge {
+    display: inline-block;
+    padding: 0.18rem 0.52rem;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 0.76rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .badge.pass { background: #E6F4EA; color: #137333; border: 1px solid #B7DFC2; }
+  .badge.fail { background: #FCE8E6; color: #A50E0E; border: 1px solid #F5C2BE; }
+  .badge.warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+
+  @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+"""
+st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+@st.cache_data
+def load_json(name):
+    with open(os.path.join(HERE, name), encoding="utf-8") as fh:
+        return json.load(fh)
+
+CFG = load_json("antissa_eel_config.json")
+ECON_BASE = load_json("antissa_eel_economics.json")
+
+# Fixed base design (1000 PE, v2 optimized)
+BASE_DESIGN = eel_engine.design_wwtp(PE=1000.0, T_ww=20.0)
+FIXED_VOLS_V2 = BASE_DESIGN["fixed_volumes_export"]
+
+def fmt_gr(val, dec=1):
+    s = f"{val:,.{dec}f}"
+    return s.replace(",", "_").replace(".", ",").replace("_", ".")
+
+def kpi_html(cards):
+    items = ""
+    for cls, lbl, val, note in cards:
+        items += f'<div class="kpi-card {cls}"><div class="kpi-label">{lbl}</div><div class="kpi-value">{val}</div><div class="kpi-note">{note}</div></div>'
+    return f'<div class="kpi-grid">{items}</div>'
+
+# ------------------------------------------------------------------------------
+# Sidebar Controls — Synchronized Preset State
+# ------------------------------------------------------------------------------
+PRESETS = {
+    "Σχεδιασμός Βάσης (1.000 ΙΚ, 20°C)": (1000, 20.0, False),
+    "Χειμώνας 2026 – Μόνιμοι (808 ΙΚ, 12°C)": (808, 12.0, False),
+    "Ρεαλιστική Αιχμή Αυγούστου (1.143 ΙΚ, 24°C)": (1143, 24.0, False),
+    "Δημογραφική Πτώση 2040 (550 ΙΚ, 12°C)": (550, 12.0, True),
+    "Ακραία Αιχμή Δεκαπενταυγούστου (1.425 ΙΚ, 25°C)": (1425, 25.0, False),
+    "Προσαρμοσμένες Παράμετροι": (1000, 20.0, False),
+}
+
+if "scenario_preset" not in st.session_state:
+    st.session_state.scenario_preset = "Σχεδιασμός Βάσης (1.000 ΙΚ, 20°C)"
+if "pe_sim" not in st.session_state:
+    st.session_state.pe_sim = 1000
+if "t_sim" not in st.session_state:
+    st.session_state.t_sim = 20.0
+if "modular_half" not in st.session_state:
+    st.session_state.modular_half = False
+if "active_section" not in st.session_state:
+    st.session_state.active_section = 0
+
+
+def _on_preset_change():
+    sel = st.session_state.scenario_preset
+    if sel != "Προσαρμοσμένες Παράμετροι":
+        p, t, m = PRESETS[sel]
+        st.session_state.pe_sim = p
+        st.session_state.t_sim = float(t)
+        st.session_state.modular_half = m
+
+
+with st.sidebar:
+    st.markdown("### Παράμετροι Προσομοίωσης")
+    scenario_preset = st.selectbox(
+        "Προεπιλεγμένο Σενάριο",
+        list(PRESETS.keys()),
+        key="scenario_preset",
+        on_change=_on_preset_change,
+    )
+    lock = scenario_preset != "Προσαρμοσμένες Παράμετροι"
+
+    PE_sim = st.slider("Ισοδύναμος Πληθυσμός (ΙΚ)", 300, 1700, step=10, key="pe_sim", disabled=lock)
+    T_sim = st.slider("Θερμοκρασία Λυμάτων T (°C)", 10.0, 28.0, step=0.5, key="t_sim", disabled=lock)
+    modular_half = st.toggle(
+        "Λειτουργία Modular 1/2 Γραμμών (94,5 m³)",
+        key="modular_half",
+        disabled=lock,
+        help="Ενεργοποιείται μόνο σε χειμερινή/δημογραφική υποφόρτιση (<700 ΙΚ). Για 1.000 ΙΚ λειτουργούν 2/2 γραμμές (189 m³).",
+    )
+    if modular_half and PE_sim > 700:
+        st.warning("Προσοχή: Η λειτουργία 1/2 γραμμών (94,5 m³) προορίζεται μόνο για υποφόρτιση <700 ΙΚ!")
+
+    st.divider()
+    st.markdown("### Παράμετροι Επαναχρησιμοποίησης")
+    olive_need = st.slider("Αρδευτική Ανάγκη Ελαιώνα (m³/στρ.·έτος)", 140, 280, 200, step=10)
+    res_cap = st.slider("Χωρητικότητα Ταμιευτήρα (m³)", 6000, 26000, 18000, step=1000)
+
+    st.divider()
+    st.markdown("### Οικονομικές Παράμετροι")
+    espa_grant = st.slider("Επιδότηση ΕΣΠΑ (%)", 0, 100, 85, step=5)
+    p_elec = st.slider("Τιμή Ηλεκτρικής Ενέργειας (€/kWh)", 0.14, 0.35, 0.22, step=0.01)
+
+    st.divider()
+    st.caption(
+        "ΑΠΘ · Τμήμα Μηχανολόγων Μηχανικών\n"
+        "Μάθημα: Τ.Ε.Ν.Υ.Α. (2025–2026)\n"
+        "Διδάσκων: Β. Διαμαντής\n"
+        "ΚΥΑ 145116/2011 · Οδηγία (ΕΕ) 2024/3019"
+    )
+
+# Compute current simulation on the fixed constructed v2 plant (1 or 2 lanes)
+fvol_active = dict(FIXED_VOLS_V2)
+if modular_half:
+    fvol_active["V_anox"] = FIXED_VOLS_V2["V_anox"] / 2.0
+    fvol_active["V_aer"] = FIXED_VOLS_V2["V_aer"] / 2.0
+    fvol_active["N_diff"] = 17
+else:
+    fvol_active["N_diff"] = 34
+
+SIM = eel_engine.design_wwtp(
+    PE=float(PE_sim),
+    T_ww=float(T_sim),
+    olive_need_m3_str=float(olive_need),
+    reservoir_cap_m3=float(res_cap),
+    fixed_volumes=fvol_active,
+)
+
+# ------------------------------------------------------------------------------
+# Top Executive Masthead
+# ------------------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="masthead">
+      <div class="masthead-kicker">ΜΕΛΕΤΗ ΒΑΣΙΚΟΥ ΣΧΕΔΙΑΣΜΟΥ ΕΕΛ • ΜΑΘΗΜΑ Τ.Ε.Ν.Υ.Α. (ΑΠΘ) • ΔΗΜΟΣ ΔΥΤΙΚΗΣ ΛΕΣΒΟΥ (EL14)</div>
+      <h1 class="masthead-title">Άντισσα – Τζίθρα – Κάμπος – Γαββαθάς – Λιώτα (1.000 ΙΚ)</h1>
+      <div class="masthead-sub">
+        Παρατεταμένος Αερισμός 2×50% (MLE) • Χλωρίωση NaOCl • Στάγδην Άρδευση Ελαιώνων & Χειμερινός Εμπλουτισμός MAR • Φ/Β Net-Billing 25 kWp
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Top Live KPI Strip
+n_pass = sum(1 for v in SIM["checks"].values() if v)
+n_tot = len(SIM["checks"])
+status_cls = "green" if n_pass == n_tot else ("amber" if n_pass >= n_tot - 2 else "red")
+st.markdown(
+    kpi_html([
+        ("navy", "Μέση / Αιχμή Παροχής", f"{fmt_gr(SIM['flows']['Q_avg_d'],0)} m³/d",
+         f"Αιχμή: {fmt_gr(SIM['flows']['Q_peak_h'],1)} m³/h • {PE_sim:,} ΙΚ ({'1/2 γραμμές' if modular_half else '2/2 γραμμές'})".replace(",", ".")),
+        (status_cls, "Συμμόρφωση ΚΥΑ & M&E", f"{n_pass} / {n_tot} PASS",
+         f"TN = {fmt_gr(SIM['biological']['TN_e_mgL'],1)} mg/L (≤15) • C·t_peak = {fmt_gr(SIM['disinfection']['Ct_peak'],1)}"),
+        ("green", "Κάλυψη Ελαιώνα & MAR", f"{fmt_gr(SIM['reuse_balance']['olive_stremmata'],0)} στρ.",
+         f"~{fmt_gr(SIM['reuse_balance']['olive_trees'],0)} ελαιόδεντρα • MAR: {fmt_gr(SIM['reuse_balance']['V_MAR_yr'],0)} m³/έτος"),
+        ("amber", "Εξοικονόμηση Ενέργειας VFD", f"{fmt_gr(SIM['aeration']['vfd_savings_pct'],1)} %",
+         f"Φυσητήρας: {fmt_gr(SIM['aeration']['E_24h_vfd_kWh'],1)} έναντι {fmt_gr(SIM['aeration']['E_24h_const_kWh'],1)} kWh/d"),
+    ]),
+    unsafe_allow_html=True,
+)
+
+# ------------------------------------------------------------------------------
+# 7 Colored Navigation Buttons — 4 on Top Row + 3 Evenly Centered on Bottom Row
+# ------------------------------------------------------------------------------
+NAV_ITEMS = [
+    (0, "1. Χάρτης & Αγωγοί"),
+    (1, "2. Χωροθέτηση & Πληθυσμός"),
+    (2, "3. Διαστασιολόγηση & 14 Έλεγχοι"),
+    (3, "4. Υδραυλικό & 24ωρο VFD"),
+    (4, "5. Διπλό Stress Test"),
+    (5, "6. Ταμιευτήρας & MAR"),
+    (6, "7. Οικονομικά, ΑΠΕ & LCC"),
+]
+
+st.markdown('<div class="nav-wrap-title">Επιλογή Ενότητας Μελέτης (όλες άμεσα ορατές — χωρίς οριζόντιο scroll)</div>', unsafe_allow_html=True)
+
+_btn_w = _width_kwargs(st.button)
+row1_cols = st.columns(4, gap="small")
+for i in range(4):
+    idx, lbl = NAV_ITEMS[i]
+    with row1_cols[i]:
+        if st.button(lbl, key=f"nav_btn_{idx}", type="primary" if st.session_state.active_section == idx else "secondary", **_btn_w):
+            st.session_state.active_section = idx
+            st.rerun()
+
+# Centered 3 buttons on Row 2 (0.5 | 1 | 1 | 1 | 0.5 spacing -> perfectly symmetric!)
+_, r2c1, r2c2, r2c3, _ = st.columns([0.5, 1, 1, 1, 0.5], gap="small")
+for col_obj, item_i in zip([r2c1, r2c2, r2c3], [4, 5, 6]):
+    idx, lbl = NAV_ITEMS[item_i]
+    with col_obj:
+        if st.button(lbl, key=f"nav_btn_{idx}", type="primary" if st.session_state.active_section == idx else "secondary", **_btn_w):
+            st.session_state.active_section = idx
+            st.rerun()
+
+sec = st.session_state.active_section
+
+# Common design summary rows (used in Section 3 and CSV export in Section 7)
+b, a, cl, dis, sl = SIM["biological"], SIM["aeration"], SIM["clarifier"], SIM["disinfection"], SIM["sludge"]
+des_rows = [
+    ["Προεπεξεργασία", "Περιστροφικό κόσκινο 3 mm (D=0,6 m, L=1,5 m) + Bypass + Αμμοσυλλέκτης 0,96 m³", f"t_grit = {fmt_gr(SIM['grit']['t_actual_min'],1)} min [2–5] • Q_air = 42 m³/h", "PASS" if 2 <= SIM['grit']['t_actual_min'] <= 8 else "CHECK"],
+    ["Βιολογική (MLE 2×50%)", f"V_anox = {fmt_gr(b['V_anox'],1)} m³ + V_aer = {fmt_gr(b['V_aer'],1)} m³ (Σύνολο {fmt_gr(b['V_bio'],1)} m³, H=3,5 m)", f"OLR = {fmt_gr(b['OLR_bio'],3)} [0,1–0,3] • F/M = {fmt_gr(b['FM_vss'],3)} • SRT = {fmt_gr(b['SRT_d'],1)} d • MLSS = {fmt_gr(b['MLSS'],2)}", "PASS" if SIM["checks"]["OLR_ok"] and SIM["checks"]["SRT_ok"] else "WARN"],
+    ["Απομάκρυνση Αζώτου", f"Προ-απονιτροποίηση MLE (IR = 250%, RAS = 100%), SF_nit = {fmt_gr(b['SF_nit'],2)}", f"TN_e = {fmt_gr(b['TN_e_mgL'],1)} mg/L ≤ 15,0 mg/L (ΚΥΑ Πίν. 1α)", "PASS" if SIM["checks"]["TN_limit_15_ok"] else "FAIL"],
+    ["Αερισμός & Φυσητήρας", f"1+1 K06-TD (4,0 kW, 370 mbar, VFD+DO) + {fvol_active['N_diff']} δίσκοι EPDM Ø346 mm", f"OD_max = {fmt_gr(a['O2_max']['od_net'],1)} kgO₂/d • P_max = {fmt_gr(a['O2_max']['P_kW'],2)} kW • q_diff = {fmt_gr(a['q_diff_avg'],2)}–{fmt_gr(a['q_diff_max'],2)} m³/h", "PASS" if a["q_diff_avg"] >= 2.0 else "WARN"],
+    ["Δευτεροβάθμια Καθίζηση", f"Κυκλική D = {fmt_gr(cl['D'],1)} m, H = {fmt_gr(cl['H'],1)} m (A = {fmt_gr(cl['A'],1)} m², V = {fmt_gr(cl['V'],1)} m³)", f"SOR_peak = {fmt_gr(cl['SOR_peak_notes'],1)} ≤ 32 m³/m²·d • SLR_peak = {fmt_gr(cl['SLR_peak'],2)} ≤ 7 kg/m²·h", "PASS" if SIM["checks"]["SOR_peak_ok"] and SIM["checks"]["SLR_peak_ok"] else "FAIL"],
+    ["Απολύμανση NaOCl (v2)", f"Μαίανδρος 6 καναλιών V = {fmt_gr(dis['V_chl'],1)} m³ (L/W = {fmt_gr(dis['LW_ratio'],1)} ≥ 40)", f"t_peak = {fmt_gr(dis['t_peak_min'],1)} min ≥ 30 • C·t_peak = {fmt_gr(dis['Ct_peak'],1)} ≥ 30 • C_res = 0,85 mg/L (<1,0 FAO 29)", "PASS" if SIM["checks"]["Chl_Ct_ok"] else "FAIL"],
+    ["Γραμμή Ιλύος", "Παχυντής Ø2,0 m (0,8% → 2,5% DS) + 4 Στεγασμένες Ηλιακές Κλίνες 80 m²", f"WAS = {fmt_gr(b['dX_WAS_kgd'],1)} kg/d → Κέικ 30% DS: {fmt_gr(sl['cake_t_yr'],1)} t/έτος (Συγκομποστοποίηση)", "PASS"],
+]
+
+# ==============================================================================
+# SECTION 0: INTERACTIVE ROAD-FOLLOWING MAP & GRAVITY vs PUMPED EXPLANATION
+# ==============================================================================
+if sec == 0:
+    st.markdown('<div class="sec-title">Διαδραστικός Χάρτης Ακριβών Θέσεων & Χάραξης Αγωγών (Οδικό Δίκτυο Δυτικής Λέσβου)</div>', unsafe_allow_html=True)
+
+    _map_styles = ["open-street-map", "carto-positron"] + (["satellite-streets"] if _HAS_SCATTERMAP else [])
+    _style_labels = {
+        "open-street-map": "OpenStreetMap (Οδικό / Τοπογραφικό)",
+        "carto-positron": "Carto Light (Καθαρό)",
+        "satellite-streets": "Δορυφορικός (Satellite)",
+    }
+    map_style = st.radio("Υπόβαθρο Χάρτη", _map_styles, horizontal=True, format_func=lambda x: _style_labels.get(x, x))
+
+    # Real road-following routes split cleanly at exact road junctions!
+    # 1) PUMPED (Red — uphill ONLY): Gavvathas (+4 m) -> Διασταύρωση Κάμπου (+45 m)
+    lat_ga_up, lon_ga_up, d_ga_up, ok_osm = fetch_road_route((COORDS["gavvathas"], COORDS["kampos"]))
+    # 2) GRAVITY (Blue — downhill natural flow): Antissa (+280 m) -> Διασταύρωση Κάμπου (+45 m)
+    lat_an_k, lon_an_k, d_an_k, _ = fetch_road_route((COORDS["antissa"], COORDS["kampos"]))
+    # 3) GRAVITY (Blue — downhill natural flow): Liota (+85 m) -> Διασταύρωση Κάμπου (+45 m)
+    lat_li_k, lon_li_k, d_li_k, _ = fetch_road_route((COORDS["liota"], COORDS["kampos"]))
+    # 4) COMMON MAIN AFTER JUNCTION (Bold Blue — 100% NATURAL GRAVITY FLOW!): Διασταύρωση Κάμπου (+45 m) -> Νέα ΕΕΛ Θέση Α (+28 m)
+    lat_k_eel, lon_k_eel, d_k_eel, _ = fetch_road_route((COORDS["kampos"], COORDS["new_site"]))
+    # 5) TZITHRA -> EXISTING WWTP (Gravity downhill +108 m -> +80 m)
+    lat_tz_ex, lon_tz_ex, d_tz_ex, _ = fetch_road_route((COORDS["tzithra"], COORDS["existing"]))
+    # 6) PUMPED (Red — uphill ONLY): Existing WWTP (+80 m) -> Διασταύρωση Γαββαθά (exact merge point on Antissa–Kampos/Gavvathas road!)
+    lat_ex_raw, lon_ex_raw, _, _ = fetch_road_route((COORDS["existing"], COORDS["kampos"]))
+    lat_ex_up, lon_ex_up, junc_gav_pt, merged_ok = find_first_merge_point(lat_ex_raw, lon_ex_raw, lat_an_k, lon_an_k, tol_m=55.0)
+    d_ex_up = polyline_length_km(lat_ex_up, lon_ex_up)
+    # 7) DIRECT INTERNAL GRAVITY REUSE PIPE (Green): Νέα ΕΕΛ -> Ταμιευτήρας & MAR (~335 m, direct pin-to-pin!)
+    lat_re = [COORDS["new_site"][0], COORDS["reservoir"][0]]
+    lon_re = [COORDS["new_site"][1], COORDS["reservoir"][1]]
+    d_re_m = haversine_m(COORDS["new_site"][0], COORDS["new_site"][1], COORDS["reservoir"][0], COORDS["reservoir"][1])
+
+    fig_map = go.Figure()
+
+    # Pumped uphill segment 1 (RED): Gavvathas -> Διασταύρωση Κάμπου
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_ga_up, lon=lon_ga_up, mode="lines",
+        line=dict(width=4.5, color="#C0392B"),
+        name=f"Αγωγός με Αντλία (ανηφόρα): Γαββαθάς (+4m) → Διαστ. Κάμπου ({d_ga_up:.1f} km)",
+        hoverinfo="name",
+    ))
+
+    # Pumped uphill segment 2 (RED): Existing WWTP -> Διασταύρωση Γαββαθά (then 100% gravity!)
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_ex_up, lon=lon_ex_up, mode="lines",
+        line=dict(width=4.5, color="#E74C3C"),
+        name=f"Αγωγός με Αντλία (ανηφόρα): Υπάρχουσα ΕΕΛ → Διαστ. Γαββαθά ({d_ex_up:.1f} km)",
+        hoverinfo="name",
+    ))
+
+    # Natural gravity segments (BLUE)
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_an_k, lon=lon_an_k, mode="lines",
+        line=dict(width=4, color="#1F618D"),
+        name=f"Φυσική Ροή (βαρύτητα): Άντισσα (+280m) → Διαστ. Γαββαθά → Κάμπος ({d_an_k:.1f} km)",
+        hoverinfo="name",
+    ))
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_li_k, lon=lon_li_k, mode="lines",
+        line=dict(width=4, color="#2E86C1"),
+        name=f"Φυσική Ροή (βαρύτητα): Λιώτα (+85m) → Διαστ. Κάμπου ({d_li_k:.1f} km)",
+        hoverinfo="name",
+    ))
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_tz_ex, lon=lon_tz_ex, mode="lines",
+        line=dict(width=3.5, color="#3498DB"),
+        name=f"Φυσική Ροή (βαρύτητα): Τζίθρα (+108m) → Υπάρχουσα ΕΕΛ (+80m) ({d_tz_ex:.1f} km)",
+        hoverinfo="name",
+    ))
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_k_eel, lon=lon_k_eel, mode="lines",
+        line=dict(width=6.5, color="#0B5394"),
+        name=f"Κοινός Αγωγός ΜΕΤΑ τις Διασταυρώσεις (100% Φυσική Ροή → Νέα ΕΕΛ, {d_k_eel:.1f} km)",
+        hoverinfo="name",
+    ))
+
+    # Direct pin-to-pin Reuse pipe (GREEN) — NO road detour!
+    fig_map.add_trace(ScatterMapTrace(
+        lat=lat_re, lon=lon_re, mode="lines",
+        line=dict(width=5.5, color="#1E8449"),
+        name=f"Αγωγός Επαναχρησιμοποίησης (φυσική ροή ~{d_re_m:.0f} m): Νέα ΕΕΛ → Ταμιευτήρας & MAR",
+        hoverinfo="name",
+    ))
+
+    # Show exact Gavvathas Junction marker if distinct (>150 m) from Kampos Junction
+    if merged_ok and haversine_m(junc_gav_pt[0], junc_gav_pt[1], COORDS["kampos"][0], COORDS["kampos"][1]) > 150.0:
+        fig_map.add_trace(ScatterMapTrace(
+            lat=[junc_gav_pt[0]], lon=[junc_gav_pt[1]],
+            mode="markers+text",
+            marker=dict(size=13, color="#C0392B"),
+            text=["Διαστ. Γαββαθά (Ένωση σε Φυσική Ροή)"],
+            textposition="middle right",
+            hovertemplate="<b>Διασταύρωση Γαββαθά</b><br>Εδώ εκβάλλει ο αγωγός με αντλία από την Υπάρχουσα ΕΕΛ Βούλγαρη.<br><b>Από εδώ και πέρα: 100% ΦΥΣΙΚΗ ΡΟΗ (βαρύτητα) προς Κάμπο & Νέα ΕΕΛ!</b><extra></extra>",
+            name="Διασταύρωση Γαββαθά (Τέλος Άντλησης → Φυσική Ροή)",
+        ))
+
+    # Served settlements with exact coordinates
+    served_pts = [
+        ("Άντισσα", COORDS["antissa"][0], COORDS["antissa"][1], 706, 280, "100% φυσική ροή (βαρύτητα) κατά μήκος οδικού άξονα"),
+        ("Τζίθρα", COORDS["tzithra"][0], COORDS["tzithra"][1], 4, 108, "Σύνδεση προς κόμβο Βούλγαρη & φυσική ροή προς Νέα ΕΕΛ"),
+        ("Λιώτα (Λυγερή)", COORDS["liota"][0], COORDS["liota"][1], 9, 85, "100% φυσική ροή (βαρύτητα) προς Διασταύρωση Κάμπου"),
+        ("Γαββαθάς", COORDS["gavvathas"][0], COORDS["gavvathas"][1], 59, 4, "Αντλιοστάσιο στην ανηφόρα έως Διαστ. Κάμπου → μετά φυσική ροή"),
+    ]
+    fig_map.add_trace(ScatterMapTrace(
+        lat=[p[1] for p in served_pts], lon=[p[2] for p in served_pts],
+        mode="markers+text",
+        marker=dict(size=13, color="#0F2942"),
+        text=[p[0] for p in served_pts],
+        textposition="top right",
+        customdata=[[p[3], p[4], p[5]] for p in served_pts],
+        hovertemplate="<b>%{text}</b><br>Μόνιμοι 2021: %{customdata[0]}<br>Υψόμετρο: +%{customdata[1]} m<br>%{customdata[2]}<extra></extra>",
+        name="Εξυπηρετούμενοι Οικισμοί",
+    ))
+
+    # Dedicated highlight pin for Διασταύρωση Κάμπου (Transition to 100% Gravity Flow!)
+    fig_map.add_trace(ScatterMapTrace(
+        lat=[COORDS["kampos"][0]], lon=[COORDS["kampos"][1]],
+        mode="markers+text",
+        marker=dict(size=15, color="#0B5394"),
+        text=["Κάμπος / Διασταύρωση (Έναρξη Φυσικής Ροής)"],
+        textposition="bottom left",
+        hovertemplate="<b>Κάμπος — Κύρια Διασταύρωση (+45 m)</b><br>Μόνιμοι 2021: 30<br>Εδώ εκβάλλει ο αγωγός με αντλία του Γαββαθά.<br><b>Από εδώ και πέρα: 100% ΦΥΣΙΚΗ ΡΟΗ (βαρύτητα) προς τη Νέα ΕΕΛ!</b><extra></extra>",
+        name="Διασταύρωση Κάμπου (Μετάβαση σε Φυσική Ροή)",
+    ))
+
+    # Candidate New Site A (exact user coordinates near Kampos with existing water building), Reservoir & Existing WWTP
+    special_sites = [
+        ("ΝΕΑ ΘΕΣΗ Α – ΕΕΛ Κάμπου (υφιστ. κτίριο νερού)", COORDS["new_site"][0], COORDS["new_site"][1], "#1E8449", 18,
+         "39°16'27.99\"N 25°59'56.46\"E • Υφιστάμενο κτίριο/υποδομή νερού, δρόμος & ρεύμα • Δίπλα σε ελαιώνες"),
+        ("Ταμιευτήρας 18.000 m³ & Λεκάνη MAR", COORDS["reservoir"][0], COORDS["reservoir"][1], "#117864", 14,
+         "Άρδευση 195 στρ. ελαιώνα + 7.130 m³/έτος χειμερινός εμπλουτισμός MAR"),
+        ("Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης)", COORDS["existing"][0], COORDS["existing"][1], "#D35400", 14,
+         "39°14'19.24\"N 25°59'47.42\"E • Πλημμυρική ζώνη Βούλγαρη • Πιλοτικό HYDROUSA"),
+    ]
+    for nm, lt, ln, col, sz, desc in special_sites:
+        fig_map.add_trace(ScatterMapTrace(
+            lat=[lt], lon=[ln], mode="markers+text",
+            marker=dict(size=sz, color=col),
+            text=[nm.split(" (")[0]],
+            textposition="top left" if "ΝΕΑ" in nm else "bottom right",
+            hovertemplate=f"<b>{nm}</b><br>{desc}<extra></extra>",
+            name=nm,
+        ))
+
+    # Excluded settlements (Article 4)
+    excl_pts = [
+        ("Λάψαρνα (Εκτός – Αρχαιολ. Χώρος)", COORDS["lapsarna"][0], COORDS["lapsarna"][1], "4,3 km, αρχαιολογικός χώρος, 0 μόνιμοι → Στεγανοί βόθροι"),
+        ("Μονή Υψηλού (Εκτός – +510 m)", COORDS["moni"][0], COORDS["moni"][1], "5 μόνιμοι, εκτός λεκάνης → Αυτόνομο σύστημα Άρθρου 4"),
+    ]
+    fig_map.add_trace(ScatterMapTrace(
+        lat=[x[1] for x in excl_pts], lon=[x[2] for x in excl_pts], mode="markers+text",
+        marker=dict(size=11, color="#7F8C8D"),
+        text=[x[0].split(" (")[0] for x in excl_pts], textposition="top left",
+        customdata=[x[3] for x in excl_pts],
+        hovertemplate="<b>%{text}</b><br>%{customdata}<extra></extra>",
+        name="Εξαιρούμενοι Οικισμοί (Άρθρο 4)",
+    ))
+
+    fig_map.update_layout(
+        **{_MAP_LAYOUT_KEY: dict(style=map_style, center=dict(lat=39.257, lon=25.986), zoom=12.1)},
+        margin=dict(l=0, r=0, t=5, b=115),
+        height=570,
+        legend=dict(orientation="h", yanchor="top", y=-0.03, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    show_plotly(fig_map)
+
+    if ok_osm:
+        st.caption("Χάραξη αγωγών: Πραγματικό οδικό δίκτυο OpenStreetMap (OSRM) με βάση τις ακριβείς συντεταγμένες GPS των οικισμών και της νέας θέσης ΕΕΛ.")
+
+    st.markdown(
+        '<div class="tech-note olive"><b>Σύνδρομο N.I.M.B.Y. & Υφιστάμενη ΕΕΛ Βούλγαρη:</b> '
+        'Η μεταφορά στον χαμηλό Κάμπο (+28 m) απομακρύνει την ΕΕΛ >400 m από σπίτια & την τουριστική παραλία του Γαββαθά, '
+        'αποφεύγει την πλημμυρική τρωτότητα του Βούλγαρη, αξιοποιεί τη θετική εμπειρία του πιλοτικού <b>HYDROUSA</b> και μετατρέπει '
+        'τους ελαιοπαραγωγούς σε συμμάχους (νερό με 0,25 €/m³). Τα τυροκομικά λύματα (π.χ. Τυροκομείο Θυμέλης) υπάγονται σε υποχρεωτική '
+        'προεπεξεργασία στην πηγή (Άρθρο 14 Οδηγίας 2024/3019).</div>',
+        unsafe_allow_html=True,
+    )
+
+# ==============================================================================
+# SECTION 1: ELEVATION PROFILE, MULTICRITERIA & BOTTOM-UP AUGUST POPULATION
+# ==============================================================================
+elif sec == 1:
+    st.markdown('<div class="sec-title">1. Κατά Μήκος Υψομετρική Τομή (Φυσική Ροή vs Ανύψωση Γαββαθά έως τη Διασταύρωση)</div>', unsafe_allow_html=True)
+
+    fig_el = go.Figure()
+    d_km = [0.0, 2.0, 4.1, 5.2, 5.5, 7.5]
+    e_m  = [280, 145, 45, 28, 26, 4]
+    fig_el.add_trace(go.Scatter(x=d_km, y=e_m, fill="tozeroy", fillcolor="rgba(210,190,160,0.32)",
+                                line=dict(color="#6D4C41", width=2), name="Ανάγλυφο εδάφους"))
+    fig_el.add_trace(go.Scatter(x=d_km[:4], y=e_m[:4], mode="lines+markers",
+                                line=dict(color="#1F618D", width=4.5), marker=dict(size=10), name="Φυσική ροή (Άντισσα → Διαστ. Κάμπου → Νέα ΕΕΛ)"))
+    fig_el.add_trace(go.Scatter(x=d_km[3:5], y=e_m[3:5], mode="lines+markers",
+                                line=dict(color="#1E8449", width=4.5), marker=dict(size=10), name="Φυσική ροή προς Ταμιευτήρα / MAR"))
+    fig_el.add_trace(go.Scatter(x=[7.5, 4.1], y=[4, 45], mode="lines+markers",
+                                line=dict(color="#C0392B", width=3.2, dash="dash"), marker=dict(size=9), name="Αγωγός με αντλία Γαββαθά → Διαστ. Κάμπου (μετά φυσική ροή!)"))
+
+    el_annots = [
+        (0.0, 280, "Άντισσα (+280 m)", 58, -26),
+        (2.0, 145, "Φρεάτια Πτώσης (+145 m)", 72, -26),
+        (4.1, 45,  "Διασταύρωση Κάμπου (+45 m)<br>Έναρξη 100% Φυσικής Ροής", -15, -62),
+        (5.2, 28,  "ΝΕΑ ΕΕΛ Θέση Α (+28 m)", 18, -88),
+        (5.5, 26,  "Ταμιευτήρας (+26 m)", 72, -40),
+        (7.5, 4,   "Γαββαθάς (+4 m)", -48, -32),
+    ]
+    for x0, y0, txt, ax, ay in el_annots:
+        fig_el.add_annotation(
+            x=x0, y=y0, text=f"<b>{txt}</b>", showarrow=True, arrowhead=2, arrowsize=0.9,
+            arrowcolor="#334E68", ax=ax, ay=ay,
+            bgcolor="rgba(255,255,255,0.93)", bordercolor="#BCCCDC", borderwidth=1, borderpad=3,
+            font=dict(size=11, color="#0F2942"),
+        )
+    fig_el.update_layout(
+        height=410,
+        margin=dict(l=55, r=30, t=50, b=55),
+        xaxis=dict(title="Ενδεικτική απόσταση κατά μήκος οδικού άξονα (km)", range=[-0.4, 8.1]),
+        yaxis=dict(title="Υψόμετρο (m Υ.Θ.)", range=[0, 345]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    show_plotly(fig_el)
+
+    st.markdown('<div class="sec-title">2. Πολυκριτηριακή Αξιολόγηση 3 Υποψήφιων Θέσεων Χωροθέτησης</div>', unsafe_allow_html=True)
+    render_table(
+        ["Κριτήριο Αξιολόγησης (Βάρος)", "Θέση Α: Κάμπος – Κτίριο Νερού (+28 m)", "Θέση Β: Υφιστ. Βούλγαρης (+80 m)", "Θέση Γ: Γαββαθάς (+5 m)"],
+        [
+            ["Φυσική βαρυτική συλλογή (25%)", "4,5", "3,0", "5,0"],
+            ["Εγγύτητα σε ελαιώνες άρδευσης & αλλουβιακό MAR (25%)", "5,0", "2,5", "3,5"],
+            ["Απόσταση από τουρισμό / οικισμούς & αποφυγή NIMBY (20%)", "4,5", "4,0", "1,5"],
+            ["Χώρος Ταμιευτήρα 18.000 m³ & Πλημμυρική Ασφάλεια (15%)", "5,0", "2,0", "2,0"],
+            ["Κόστος γης / Υφιστάμενη υποδομή (15%)", "3,5", "4,5", "2,0"],
+            ["ΣΤΑΘΜΙΣΜΕΝΗ ΒΑΘΜΟΛΟΓΙΑ (max 5,00)", "4,55 (Επιλεγμένη)", "3,15", "3,03"],
+        ],
+        right_cols={1, 2, 3},
+        highlight_last=True,
+        col_widths=["43%", "21%", "18%", "18%"],
+    )
+
+    st.markdown('<div class="sec-title">3. Ρεαλιστική Bottom-Up Εκτίμηση Θερινής Αιχμής Αυγούστου</div>', unsafe_allow_html=True)
+    render_table(
+        ["Συνιστώσα Θερινού Πληθυσμού", "ΙΚ", "Παροχή (m³/d)", "Τεκμηρίωση / Πηγή"],
+        [
+            ["Μόνιμος πληθυσμός 5 οικισμών (ΕΛΣΤΑΤ 2021)", "808", "121,2", "Άντισσα 706, Γαββαθάς 59, Κάμπος 30, Λιώτα 9, Τζίθρα 4 (−29,7% vs 2011)"],
+            ["Ετεροδημότες & εξοχικές κατοικίες (Ιούλιος–Αύγουστος)", "140", "21,0", "Εποχική επιστροφή σε Άντισσα, Κάμπο και Τζίθρα"],
+            ["Τουριστικά καταλύματα & ταβέρνες Γαββαθά", "85", "12,8", "Παραθαλάσσια τουριστική ζώνη Γαββαθά"],
+            ["2 νέα καταστήματα εστίασης / αναψυχής", "45", "6,8", "2 × 90 πελάτες/ημ × 0,25 ΙΚ/πελάτη (Metcalf & Eddy 2003)"],
+            ["Glamping 5* στη Λιώτα (22 σκηνές + πισίνες/χαμάμ)", "65", "9,8", "Πραγματική τουριστική επένδυση στην περιοχή Λιώτας"],
+            ["ΣΥΝΟΛΟ ΡΕΑΛΙΣΤΙΚΗΣ ΑΙΧΜΗΣ ΑΥΓΟΥΣΤΟΥ", "1.143", "171,5", "Καλύπτεται 100% από την ΕΕΛ v2 (όριο αντοχής 1.425 ΙΚ → +282 ΙΚ περιθώριο)"],
+        ],
+        right_cols={1, 2},
+        highlight_last=True,
+        col_widths=["34%", "10%", "14%", "42%"],
+    )
+
+# ==============================================================================
+# SECTION 2: UNIT DESIGN SUMMARY & FULL 14 COMPLIANCE CHECKS
+# ==============================================================================
+elif sec == 2:
+    st.markdown('<div class="sec-title">1. Συνοπτικός Πίνακας Διαστασιολόγησης Μονάδων ΕΕΛ (Έκδοση v2)</div>', unsafe_allow_html=True)
+    render_table(
+        ["Μονάδα Επεξεργασίας", "Διαστάσεις / Εξοπλισμός", "Δείκτες Λειτουργίας", "Έλεγχος"],
+        des_rows,
+        badge_cols={3},
+        col_widths=["18%", "35%", "37%", "10%"],
+    )
+
+    st.markdown(f'<div class="sec-title">2. Αναλυτικός Έλεγχος των 14 Κριτηρίων Συμμόρφωσης ({n_pass} / {n_tot} PASS)</div>', unsafe_allow_html=True)
+    ck = SIM["checks"]
+    check_detail_rows = [
+        ["1. Ογκομετρική φόρτιση βιολογικής (OLR)", f"{fmt_gr(b['OLR_bio'],3)} kgBOD/m³·d", "0,10 – 0,30 kgBOD/m³·d", "PASS" if ck["OLR_ok"] else "FAIL"],
+        ["2. Ειδική φόρτιση βιομάζας (F/M ως VSS)", f"{fmt_gr(b['FM_vss'],3)} kgBOD/kgVSS·d", "0,04 – 0,10 d⁻¹", "PASS" if ck["FM_ok"] else "FAIL"],
+        ["3. Συγκέντρωση ενεργού ιλύος (MLSS)", f"{fmt_gr(b['MLSS'],2)} kg/m³", "2,0 – 5,0 kg/m³", "PASS" if ck["MLSS_ok"] else "FAIL"],
+        ["4. Χρόνος παραμονής ιλύος (SRT)", f"{fmt_gr(b['SRT_d'],1)} d", "20 – 40 d (σταθεροποίηση)", "PASS" if ck["SRT_ok"] else "FAIL"],
+        ["5. Ασφάλεια νιτροποίησης (SF_nit)", f"{fmt_gr(b['SF_nit'],2)}", "≥ 1,50 (SRT_aer / SRT_min)", "PASS" if ck["Nitrification_ok"] else "FAIL"],
+        ["6. Ολικό Άζωτο Εκροής (TN_e)", f"{fmt_gr(b['TN_e_mgL'],1)} mg/L", "≤ 15,0 mg/L (ΚΥΑ Πίν. 1α)", "PASS" if ck["TN_limit_15_ok"] else "FAIL"],
+        ["7. Επάρκεια άνθρακα προ-απονιτροποίησης", "BOD₅ / NO₃_denit ≥ 4,5", "Χωρίς προσθήκη μεθανόλης", "PASS" if ck["Carbon_denit_ok"] else "FAIL"],
+        ["8. Επιφανειακή φόρτιση καθίζησης (SOR_peak)", f"{fmt_gr(cl['SOR_peak_notes'],1)} m³/m²·d", "≤ 32,0 m³/m²·d (EA)", "PASS" if ck["SOR_peak_ok"] else "FAIL"],
+        ["9. Φόρτιση στερεών καθίζησης (SLR_peak)", f"{fmt_gr(cl['SLR_peak'],2)} kg/m²·h", "≤ 7,0 kg/m²·h (EA)", "PASS" if ck["SLR_peak_ok"] else "FAIL"],
+        ["10. Χρόνος επαφής χλωρίωσης (t_peak)", f"{fmt_gr(dis['t_peak_min'],1)} min", "≥ 30,0 min (ΚΥΑ Πίν. 1γ)", "PASS" if ck["Chl_t_ok"] else "FAIL"],
+        ["11. Γινόμενο απολύμανσης αιχμής (C·t_peak)", f"{fmt_gr(dis['Ct_peak'],1)} mg·min/L", "≥ 30,0 mg·min/L (ΚΥΑ)", "PASS" if ck["Chl_Ct_ok"] else "FAIL"],
+        ["12. Λόγος μήκους/πλάτους μαιάνδρου (L/W)", f"{fmt_gr(dis['LW_ratio'],1)}", "≥ 40,0 (εμβολοειδής ροή)", "PASS" if ck["Chl_LW_ok"] else "FAIL"],
+        ["13. Υπολειμματικό χλώριο άρδευσης (C_res)", f"{fmt_gr(dis['C_res_mgL'],2)} mg/L", "≤ 1,0 mg/L (FAO Paper 29)", "PASS" if ck["Chl_FAO_safe"] else "FAIL"],
+        ["14. Εναλλακτική UV (δόση τέλους ζωής)", f"{fmt_gr(dis['UV_dose'],0)} mW·s/cm²", "≥ 70 mW·s/cm² (UVT ≤ 50%)", "PASS" if ck["UV_ok"] else "FAIL"],
+    ]
+    render_table(
+        ["Κριτήριο Ελέγχου", "Τρέχουσα Τιμή", "Όριο ΚΥΑ 145116 / M&E 2003", "Έλεγχος"],
+        check_detail_rows,
+        right_cols={1},
+        badge_cols={3},
+        col_widths=["38%", "22%", "28%", "12%"],
+    )
+
+# ==============================================================================
+# SECTION 3: HYDRAULIC PROFILE & 24h VFD BLOWER SIMULATION
+# ==============================================================================
+elif sec == 3:
+    st.markdown('<div class="sec-title">1. Υδραυλικό Προφίλ ΕΕΛ (100% Φυσική Ροή εντός Εγκατάστασης, Σh_L = 2,30 m)</div>', unsafe_allow_html=True)
+    hp = SIM["hydraulic_profile"]
+    u_short = [
+        "Φρεάτιο\nΕισόδου", "Κόσκινο /\nΕσχάρωση", "Αεριζόμενος\nΑμμοσυλλέκτης",
+        "Προ-Ανοξική\n(MLE)", "Παρατεταμένος\nΑερισμός", "Δευτεροβάθμια\nΚαθίζηση",
+        "Δεξαμενή\nΧλωρίωσης", "Ταμιευτήρας /\nΈξοδος",
+    ]
+    wse = [x["wse_m"] for x in hp]
+    bot = [x["bottom_m"] for x in hp]
+    fig_hp = go.Figure()
+    fig_hp.add_trace(go.Scatter(x=u_short, y=bot, mode="lines+markers",
+                                line=dict(color="#616E7C", dash="dash", width=2), marker=dict(size=7),
+                                name="Στάθμη Πυθμένα Δεξαμενών (m)"))
+    fig_hp.add_trace(go.Scatter(x=u_short, y=wse, fill="tonexty", fillcolor="rgba(41,128,185,0.25)",
+                                mode="lines+markers+text", text=[f"+{w:.2f} m" for w in wse], textposition="top center",
+                                textfont=dict(size=11, color="#0F2942"),
+                                line=dict(color="#0F2942", width=3), marker=dict(size=9),
+                                name="Υδραυλική Γραμμή WSE (m Υ.Θ.)"))
+    fig_hp.add_hline(y=28.0, line_dash="dashdot", line_color="#1E6F50", line_width=2)
+    fig_hp.add_annotation(
+        x=u_short[0], y=28.0, text="Στάθμη Εδάφους (+28,00 m)", showarrow=False,
+        xanchor="left", yanchor="top", yshift=-4, font=dict(size=11, color="#1E6F50"),
+        bgcolor="rgba(255,255,255,0.88)",
+    )
+    fig_hp.update_layout(
+        height=410,
+        margin=dict(l=55, r=25, t=45, b=65),
+        yaxis=dict(title="Υψόμετρο (m Υ.Θ.)", range=[22.2, 31.2]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    show_plotly(fig_hp)
+
+    st.markdown('<div class="sec-title">2. 24ωρη Υδρογραφική Παροχή & Ισχύς Φυσητήρα K06-TD (VFD + Αισθητήρας DO)</div>', unsafe_allow_html=True)
+    fig_vfd = make_subplots(specs=[[{"secondary_y": True}]])
+    hrs = [f"{h:02d}:00" for h in a["hours"]]
+    fig_vfd.add_trace(go.Bar(x=hrs, y=a["Q_24h"], name="Ωριαία Παροχή Q(t) [m³/h]", marker_color="rgba(31,97,141,0.26)"), secondary_y=True)
+    fig_vfd.add_trace(go.Scatter(x=hrs, y=a["P_24h_const"], mode="lines", line=dict(color="#B83227", dash="dash", width=2.5),
+                                 name=f"Χωρίς VFD ({fmt_gr(a['E_24h_const_kWh'],1)} kWh/d)"), secondary_y=False)
+    fig_vfd.add_trace(go.Scatter(x=hrs, y=a["P_24h_vfd"], mode="lines+markers", line=dict(color="#1E6F50", width=3),
+                                 marker=dict(size=7),
+                                 name=f"Με VFD+DO ({fmt_gr(a['E_24h_vfd_kWh'],1)} kWh/d • Εξοικ. {fmt_gr(a['vfd_savings_pct'],1)}%)"), secondary_y=False)
+    fig_vfd.update_layout(
+        height=410,
+        margin=dict(l=55, r=55, t=45, b=55),
+        xaxis=dict(title="Ώρα ημέρας (00:00 – 23:00)", dtick=2),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    fig_vfd.update_yaxes(title_text="Ισχύς Φυσητήρα (kW)", secondary_y=False, range=[0, max(5.2, max(a["P_24h_vfd"]) * 1.22)])
+    fig_vfd.update_yaxes(title_text="Ωριαία Παροχή Εισόδου (m³/h)", secondary_y=True, range=[0, max(16.0, max(a["Q_24h"]) * 1.28)])
+    show_plotly(fig_vfd)
+
+# ==============================================================================
+# SECTION 4: DUAL STRESS TEST (FORWARD v1 vs v2 + REVERSE 2x50% MODULAR)
+# ==============================================================================
+elif sec == 4:
+    st.markdown('<div class="sec-title">1. Εμπρόσθιο Stress Test Υπερφόρτισης (500–1.800 ΙΚ) — Σύγκριση v1 vs Βελτιστοποιημένης v2</div>', unsafe_allow_html=True)
+
+    pe_f = np.linspace(500, 1800, 40)
+    fvol_v1 = dict(FIXED_VOLS_V2); fvol_v1.update({"W_chl": 0.50, "L_channel": 3.40})
+    sor_f, olr_f, ct_v1, ct_v2 = [], [], [], []
+    for p in pe_f:
+        te = 12.0 if p <= 850 else (20.0 if p <= 1050 else 24.5)
+        r2 = eel_engine.design_wwtp(PE=float(p), T_ww=te, fixed_volumes=FIXED_VOLS_V2)
+        r1 = eel_engine.design_wwtp(PE=float(p), T_ww=te, fixed_volumes=fvol_v1)
+        sor_f.append(r2["clarifier"]["SOR_peak_notes"] / 32.0 * 100)
+        olr_f.append(r2["biological"]["OLR_bio"] / 0.30 * 100)
+        ct_v1.append(30.0 / r1["disinfection"]["Ct_peak"] * 100)
+        ct_v2.append(30.0 / r2["disinfection"]["Ct_peak"] * 100)
+
+    fig_fs = go.Figure()
+    fig_fs.add_vrect(x0=500, x1=1425, fillcolor="rgba(30,111,80,0.08)", line_width=0)
+    fig_fs.add_vrect(x0=1425, x1=1800, fillcolor="rgba(184,50,39,0.09)", line_width=0)
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v1, name="Αρχική v1 Χλωρίωση (10,2 m³ — bottleneck 1.110 ΙΚ)", line=dict(color="#E67E22", dash="dot", width=2.5)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v2, name="Βελτιστοποιημένη v2 Χλωρίωση (13,1 m³)", line=dict(color="#B83227", dash="dash", width=3.0)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=sor_f, name="Δευτ. Καθίζηση SOR_peak (% ορίου 32)", line=dict(color="#0F2942", width=2.8)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=olr_f, name="Βιολογική OLR (% ορίου 0,30)", line=dict(color="#1E6F50", width=2.8)))
+    fig_fs.add_hline(y=100, line_color="#111111", line_dash="dot", line_width=1.8)
+    fig_fs.add_vline(x=1143, line_color="#6C3483", line_dash="dashdot", line_width=1.8)
+
+    fig_fs.add_annotation(x=820, y=158, text="<b>Ζώνη Πλήρους Συμμόρφωσης v2 (≤ 1.425 ΙΚ)</b>", showarrow=False, font=dict(size=11, color="#137333"), bgcolor="rgba(255,255,255,0.85)")
+    fig_fs.add_annotation(x=1610, y=158, text="<b>Υπερφόρτιση (> 1.425 ΙΚ)</b>", showarrow=False, font=dict(size=11, color="#A50E0E"), bgcolor="rgba(255,255,255,0.85)")
+    fig_fs.add_annotation(x=1143, y=42, text="<b>Αύγουστος: 1.143 ΙΚ</b>", showarrow=False, xshift=58, font=dict(size=11, color="#6C3483"), bgcolor="rgba(255,255,255,0.92)", bordercolor="#6C3483", borderwidth=1)
+    fig_fs.add_annotation(x=540, y=104, text="Όριο 100% Σχεδιασμού", showarrow=False, xanchor="left", font=dict(size=10, color="#111111"))
+
+    fig_fs.update_layout(
+        height=440,
+        margin=dict(l=55, r=25, t=60, b=55),
+        xaxis=dict(title="Ισοδύναμος Πληθυσμός (ΙΚ)", range=[500, 1800]),
+        yaxis=dict(title="Εκμετάλλευση Ορίου (%)", range=[25, 168]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    show_plotly(fig_fs)
+
+    st.markdown('<div class="sec-title">2. Ανάποδο Stress Test Υποφόρτισης (Χειμώνας T = 12°C, 250–1.000 ΙΚ) — Ενιαία vs Modular 2×50%</div>', unsafe_allow_html=True)
+    pe_r = np.linspace(250, 1000, 31)
+    fvol_h = dict(FIXED_VOLS_V2); fvol_h.update({"V_anox": FIXED_VOLS_V2["V_anox"]/2, "V_aer": FIXED_VOLS_V2["V_aer"]/2, "N_diff": 17})
+    olr_1, olr_2, qd_1, qd_2 = [], [], [], []
+    for p in pe_r:
+        r1 = eel_engine.design_wwtp(PE=float(p), T_ww=12.0, fixed_volumes=FIXED_VOLS_V2)
+        r2 = eel_engine.design_wwtp(PE=float(p), T_ww=12.0, fixed_volumes=fvol_h)
+        olr_1.append(r1["biological"]["OLR_bio"]); olr_2.append(r2["biological"]["OLR_bio"])
+        qd_1.append(r1["aeration"]["q_diff_avg"]); qd_2.append(r2["aeration"]["q_diff_avg"])
+
+    f_r1 = go.Figure()
+    f_r1.add_hrect(y0=0.10, y1=0.30, fillcolor="rgba(30,111,80,0.09)", line_width=0)
+    f_r1.add_trace(go.Scatter(x=pe_r, y=olr_1, name="Ενιαία Δεξαμενή (189 m³)", line=dict(color="#B83227", width=2.8)))
+    f_r1.add_trace(go.Scatter(x=pe_r, y=olr_2, name="Modular 1/2 Γραμμών (94,5 m³)", line=dict(color="#1E6F50", width=3.0, dash="dash")))
+    f_r1.add_hline(y=0.10, line_color="#B83227", line_dash="dot", line_width=1.8)
+    f_r1.add_annotation(x=980, y=0.10, text="Ελάχιστο OLR = 0,10 kg/m³·d", showarrow=False, xanchor="right", yshift=10, font=dict(size=10, color="#B83227"))
+    f_r1.add_annotation(x=620, y=0.28, text="Βέλτιστη ζώνη M&E (0,10 – 0,30)", showarrow=False, font=dict(size=11, color="#137333"))
+    f_r1.update_layout(
+        height=360,
+        margin=dict(l=60, r=25, t=55, b=50),
+        title=dict(text="Α. Οργανική Φόρτιση OLR (kg BOD₅ / m³·d)", x=0.0, font=dict(size=13, color="#0F2942")),
+        xaxis_title="Πληθυσμός (ΙΚ)", yaxis=dict(title="OLR (kg BOD₅/m³·d)", range=[0.03, 0.36]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+    )
+    show_plotly(f_r1)
+
+    f_r2 = go.Figure()
+    f_r2.add_hrect(y0=0, y1=2.0, fillcolor="rgba(184,50,39,0.09)", line_width=0)
+    f_r2.add_trace(go.Scatter(x=pe_r, y=qd_1, name="34 Διαχυτήρες (100% — 2 γραμμές)", line=dict(color="#B83227", width=2.8)))
+    f_r2.add_trace(go.Scatter(x=pe_r, y=qd_2, name="17 Διαχυτήρες (Modular 1/2 γραμμής)", line=dict(color="#1E6F50", width=3.0, dash="dash")))
+    f_r2.add_hline(y=2.0, line_color="#B83227", line_dash="dot", line_width=1.8)
+    f_r2.add_annotation(x=980, y=2.0, text="Ελάχιστο όριο διαχυτήρα (2,0 m³/h — κίνδυνος έμφραξης)", showarrow=False, xanchor="right", yshift=-14, font=dict(size=10, color="#A50E0E"))
+    f_r2.update_layout(
+        height=360,
+        margin=dict(l=60, r=25, t=55, b=50),
+        title=dict(text="Β. Παροχή Αέρα ανά Διαχυτήρα EPDM Ø346 mm (Σχ. 6 Εκφώνησης)", x=0.0, font=dict(size=13, color="#0F2942")),
+        xaxis_title="Πληθυσμός (ΙΚ)", yaxis=dict(title="m³/h ανά δίσκο", range=[0.5, 5.6]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=11)),
+    )
+    show_plotly(f_r2)
+
+# ==============================================================================
+# SECTION 5: 12-MONTH OLIVE GROVE, RESERVOIR & MAR BALANCE
+# ==============================================================================
+elif sec == 5:
+    rb = SIM["reuse_balance"]
+    st.markdown('<div class="sec-title">1. 12μηνο Υδατικό & Αγρονομικό Ισοζύγιο (Άρθρα 4 & 5 ΚΥΑ 145116/2011)</div>', unsafe_allow_html=True)
+
+    fig_rb = make_subplots(specs=[[{"secondary_y": True}]])
+    fig_rb.add_trace(go.Bar(x=rb["months"], y=rb["Q_eff_m3_m"], name="Παραγωγή ΕΕΛ (m³/μήνα)", marker_color="#0F2942"), secondary_y=False)
+    fig_rb.add_trace(go.Bar(x=rb["months"], y=rb["V_irr_demand_m"], name=f"Άρδευση Ελαιώνα ({fmt_gr(rb['olive_stremmata'],0)} στρ.)", marker_color="#1E6F50"), secondary_y=False)
+    fig_rb.add_trace(go.Bar(x=rb["months"], y=rb["mar_m3"], name=f"Εμπλουτισμός MAR ({fmt_gr(rb['V_MAR_yr'],0)} m³/έτος)", marker_color="#D97706"), secondary_y=False)
+    fig_rb.add_trace(go.Scatter(x=rb["months"], y=rb["storage_m3"], mode="lines+markers", line=dict(color="#6C3483", width=3.2),
+                                marker=dict(size=8), name="Απόθεμα Ταμιευτήρα (m³)"), secondary_y=True)
+    fig_rb.add_hline(y=0.10 * res_cap, line_dash="dot", line_color="#6C3483", line_width=1.8, secondary_y=True)
+    fig_rb.add_annotation(
+        x="Δεκ", y=0.10 * res_cap, yref="y2", text=f"Ασφάλεια 10% ({fmt_gr(0.10*res_cap,0)} m³)",
+        showarrow=False, xanchor="right", yshift=11, font=dict(size=10, color="#6C3483"),
+        bgcolor="rgba(255,255,255,0.88)",
+    )
+    ymax_st = max(20000, int((res_cap * 1.15 + 4999) // 5000 * 5000))
+    fig_rb.update_layout(
+        height=440,
+        barmode="group",
+        margin=dict(l=55, r=60, t=55, b=45),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
+    )
+    fig_rb.update_yaxes(title_text="Μηνιαίος Όγκος Νερού (m³)", secondary_y=False)
+    fig_rb.update_yaxes(title_text="Απόθεμα Ταμιευτήρα (m³)", secondary_y=True, range=[0, ymax_st], dtick=5000)
+    show_plotly(fig_rb)
+
+    st.markdown(
+        f'<div class="tech-note olive"><b>Αγρονομικά & Υδρογεωλογικά Αποτελέσματα:</b><br>'
+        f'• Ετήσιο ανακτημένο νερό: <b>{fmt_gr(rb["V_eff_yr"],0)} m³/έτος</b> • '
+        f'Καλυπτόμενος ελαιώνας (0 m³ έλλειμμα > 10% ασφάλεια): <b>{fmt_gr(rb["olive_stremmata"],1)} στρέμματα (~{fmt_gr(rb["olive_trees"],0)} δέντρα)</b><br>'
+        f'• Δωρεάν λίπανση αζώτου: <b>{fmt_gr(rb["N_supplied_kg_str"],2)} kg N/στρέμμα</b> (~33–35% αναγκών ελιάς, μηδενική νιτρορύπανση) • '
+        f'Υπολειμματικό Cl₂: <b>0,85 mg/L</b> εξόδου → <b>0,2–0,5 mg/L</b> στους σταλλάκτες (<1,0 mg/L FAO Paper 29)<br>'
+        f'• Χειμερινός εμπλουτισμός MAR: <b>{fmt_gr(rb["V_MAR_yr"],0)} m³/έτος</b> σε λεκάνη <b>{fmt_gr(rb["A_MAR_m2"],0)} m²</b> (Άρθρο 5 παρ. 2β χωρίς UF · ανάσχεση υφαλμύρινσης Ghyben–Herzberg z = 40·h)</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sec-title">2. Πίνακας Ευαισθησίας Αρδευόμενων Στρεμμάτων Ελαιώνα (4 Πληθυσμοί × 3 Αρδευτικές Ανάγκες)</div>', unsafe_allow_html=True)
+    pe_s = [650, 808, 1000, 1200]
+    sens_rows = []
+    for p_v, p_lb in zip(pe_s, ["Πτώση 2040 (650 ΙΚ)", "Μόνιμοι 2021 (808 ΙΚ)", "Βάση Σχεδιασμού (1.000 ΙΚ)", "Θερινός Τουρισμός (1.200 ΙΚ)"]):
+        r_vals = [p_lb]
+        for nd in (150, 200, 260):
+            rr = eel_engine.design_wwtp(PE=p_v, olive_need_m3_str=nd, reservoir_cap_m3=res_cap, fixed_volumes=FIXED_VOLS_V2)
+            r_vals.append(f"{rr['reuse_balance']['olive_stremmata']:.0f} στρ.")
+        sens_rows.append(r_vals)
+    render_table(
+        ["Δημογραφικό Σενάριο", "Ελλειμματική (150 m³/στρ.)", "Βάση Λέσβου (200 m³/στρ.)", "Κλιμ. Αλλαγή +30% (260 m³/στρ.)"],
+        sens_rows,
+        right_cols={1, 2, 3},
+        col_widths=["34%", "22%", "22%", "22%"],
+    )
+
+# ==============================================================================
+# SECTION 6: ECONOMICS 2026, PV vs WIND vs MICRO-HYDRO, TZITHRA LCC & EXPORT
+# ==============================================================================
+elif sec == 6:
+    st.markdown('<div class="sec-title">1. Χρηματοοικονομική Σύνοψη Έργου (Τιμές 2026)</div>', unsafe_allow_html=True)
+
+    E_yr = ECON_BASE["E_yr_tot"]
+    V_out = ECON_BASE["V_out_yr"]
+    e_cost_no_pv = E_yr * p_elec
+    pv_save = ECON_BASE["PV_yield_yr"] * p_elec * 0.78
+    opex_no_pv = (ECON_BASE["OPEX_no_PV"] - ECON_BASE["E_yr_tot"] * 0.22) + e_cost_no_pv
+    opex_pv = opex_no_pv - pv_save
+    crf = 0.04 * (1.04**25) / (1.04**25 - 1.0)
+    cap_wwtp_reuse = ECON_BASE["CAPEX_WWTP"] + ECON_BASE["CAPEX_REUSE"]
+    lcoe_water = (cap_wwtp_reuse * (1.0 - espa_grant / 100.0) * crf + opex_pv) / V_out
+
+    st.markdown(
+        kpi_html([
+            ("navy", "Συνολικό CAPEX Έργου", f"{fmt_gr(ECON_BASE['CAPEX_TOTAL'],0)} €",
+             "ΕΕΛ: 666.400 € • Επαναχρ./ΦΒ: 292.500 € • Δίκτυα: 622.000 €"),
+            ("green", "Καθαρό OPEX (με Φ/Β 25 kWp)", f"{fmt_gr(opex_pv,0)} €/έτος",
+             f"{fmt_gr(opex_pv/V_out,2)} €/m³ (χωρίς Φ/Β: {fmt_gr(opex_no_pv/V_out,2)} €/m³)"),
+            ("amber", f"Συνολικό Κόστος (ΕΣΠΑ {espa_grant}%)", f"{fmt_gr(lcoe_water,2)} €/m³",
+             "Ανάκτηση 0,5–1,0 €/m³ vs Αφαλάτωση 0,7–2,0 €/m³"),
+            ("green", "Απόσβεση Φ/Β 25 kWp", f"{fmt_gr(27500.0/max(pv_save-350,1),1)} έτη",
+             "Κάλυψη 92,6% ενέργειας • Εξοικονόμηση ~22 t CO₂/έτος"),
+        ]),
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(f'<div class="sec-title">2. Τεχνοοικονομική Σύγκριση 5 Εναλλακτικών ΑΠΕ (Ζήτηση = 44.530 kWh/έτος, Τιμή = {fmt_gr(p_elec,2)} €/kWh)</div>', unsafe_allow_html=True)
+    pv_net = 41250 * p_elec * 0.78 - 350
+    w1_net = 14892 * p_elec * 0.88 - 900
+    w2_net = 24528 * p_elec * 0.88 - 900
+    hy_net = (29700 * 0.78 + 7446 * 0.88) * p_elec - 750
+    mh_net = 3400 * p_elec * 0.93 - 250
+    render_table(
+        ["Εναλλακτική Τεχνολογία ΑΠΕ", "CAPEX (€)", "Παραγωγή (kWh/yr)", "Κάλυψη (%)", "Καθαρό Όφελος (€/yr)", "Απόσβεση (έτη)", "Αξιολόγηση"],
+        [
+            ["1. Φ/Β Net-Billing 25 kWp (12 kWp στέγες + 13 kWp επίγεια)", "27.500 €", "41.250", "92,6%", f"{fmt_gr(pv_net,0)} €", f"{fmt_gr(27500/max(pv_net,1),1)} έτη", "ΕΠΙΛΕΓΜΕΝΗ"],
+            ["2. Μικρή Ανεμογεννήτρια 10 kW (Κάμπος +28 m, v = 5,0 m/s)", "42.000 €", "14.892", "33,4%", f"{fmt_gr(w1_net,0)} €", f"{fmt_gr(42000/max(w1_net,1),1)} έτη", "ΑΠΟΡΡΙΠΤΕΤΑΙ"],
+            ["3. Μικρή Ανεμογεννήτρια 10 kW (Λόφος, v = 6,5 m/s)", "42.000 €", "24.528", "55,1%", f"{fmt_gr(w2_net,0)} €", f"{fmt_gr(42000/max(w2_net,1),1)} έτη", "ΑΠΟΡΡΙΠΤΕΤΑΙ"],
+            ["4. Υβριδικό (18 kWp Φ/Β + 5 kW Ανεμογεννήτρια)", "43.800 €", "37.146", "83,4%", f"{fmt_gr(hy_net,0)} €", f"{fmt_gr(43800/max(hy_net,1),1)} έτη", "ΑΠΟΡΡΙΠΤΕΤΑΙ"],
+            ["5. Μικροϋδροηλεκτρικό (Q = 1,74 L/s, H = 20–50 m)", "25.000 €", "3.400", "7,6%", f"{fmt_gr(mh_net,0)} €", f"{fmt_gr(25000/max(mh_net,1),1)} έτη", "ΑΠΟΡΡΙΠΤΕΤΑΙ"],
+        ],
+        right_cols={1, 2, 3, 4, 5},
+        badge_cols={6},
+        col_widths=["35%", "10%", "12%", "9%", "12%", "10%", "12%"],
+    )
+
+    st.markdown('<div class="sec-title">3. Ανάλυση Κύκλου Ζωής (LCC 25ετίας, i = 4%) Κλάδου Τζίθρας (0,5 km)</div>', unsafe_allow_html=True)
+    render_table(
+        ["Εναλλακτική Εξυπηρέτησης Τζίθρας", "CAPEX", "OPEX / έτος", "EAC (25 έτη)", "Αξιολόγηση"],
+        [
+            ["1. Σύνδεση με ΕΕΛ (Κλάδος 0,5 km + μικρό αντλιοστάσιο)", "67.000 €", "1.216 €", "5.505 €/έτος", "ΕΠΙΛΕΓΜΕΝΗ (−32% vs βυτιοφόρο)"],
+            ["2. Σύνδεση με ΕΕΛ (Βαρυτικός κλάδος 0,5 km)", "60.000 €", "300 €", "4.141 €/έτος", "ΒΕΛΤΙΣΤΗ (αν επιτρέπει το ανάγλυφο)"],
+            ["3. Αδιαπέραστοι στεγανοί βόθροι (6 σπίτια) + Βυτιοφόρο", "27.000 €", "6.388 €", "8.116 €/έτος", "ΑΣΥΜΦΟΡΟ OPEX εκκενώσεων"],
+            ["4. Αυτόνομες οικιακές μονάδες (6 × 5 ΙΚ)", "30.000 €", "2.400 €", "4.320 €/έτος", "ΔΥΣΚΟΛΟΣ έλεγχος Άρθρου 4"],
+        ],
+        right_cols={1, 2, 3},
+        badge_cols={4},
+        col_widths=["36%", "11%", "12%", "14%", "27%"],
+    )
+
+    export_df = pd.DataFrame(des_rows, columns=["Μονάδα", "Διαστάσεις", "Δείκτες", "Έλεγχος"])
+    st.download_button(
+        "Λήψη Σύνοψης Τρέχοντος Σεναρίου (CSV)",
+        export_df.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"EEL_Antissa_{PE_sim}PE.csv",
+        mime="text/csv",
+    )
