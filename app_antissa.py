@@ -338,6 +338,51 @@ CUSTOM_CSS = """
   .badge.fail { background: #FCE8E6; color: #A50E0E; border: 1px solid #F5C2BE; }
   .badge.warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
 
+  /* 2-Column Compact Map Legend (Left: Pipelines | Right: Sites & Settlements) */
+  .map-legend-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.0rem;
+    background: #FFFFFF;
+    border: 1px solid #D9E2EC;
+    border-radius: 8px;
+    padding: 0.75rem 1.05rem;
+    margin: 0.45rem 0 0.7rem 0;
+    font-size: 0.82rem;
+    color: #1F2933;
+  }
+  .map-legend-col h4 {
+    margin: 0 0 0.4rem 0;
+    font-size: 0.80rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #0F2942;
+    border-bottom: 1.5px solid #DCE3EA;
+    padding-bottom: 0.22rem;
+  }
+  .leg-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.26rem 0;
+    line-height: 1.3;
+  }
+  .leg-line {
+    display: inline-block;
+    width: 24px;
+    height: 4px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .leg-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin: 0 6px;
+  }
+  @media (max-width: 820px) { .map-legend-grid { grid-template-columns: 1fr; } }
   sub { font-size: 0.74em; line-height: 0; position: relative; vertical-align: baseline; bottom: -0.22em; }
   @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
@@ -625,86 +670,113 @@ if sec == 0:
     ))
 
     # Show exact Gavvathas Junction marker if distinct (>150 m) from Kampos Junction
-    if merged_ok and haversine_m(junc_gav_pt[0], junc_gav_pt[1], COORDS["kampos"][0], COORDS["kampos"][1]) > 150.0:
+    show_junc_gav = merged_ok and haversine_m(junc_gav_pt[0], junc_gav_pt[1], COORDS["kampos"][0], COORDS["kampos"][1]) > 150.0
+    if show_junc_gav:
         fig_map.add_trace(ScatterMapTrace(
             lat=[junc_gav_pt[0]], lon=[junc_gav_pt[1]],
             mode="markers+text",
-            marker=dict(size=13, color="#C0392B"),
-            text=["Διαστ. Γαββαθά (Ένωση σε Φυσική Ροή)"],
-            textposition="middle right",
+            marker=dict(size=12, color="#C0392B"),
+            text=["Διαστ. Γαββαθά"],
+            textposition="middle left",
             hovertemplate="<b>Διασταύρωση Γαββαθά</b><br>Εδώ εκβάλλει ο αγωγός με αντλία από την Υπάρχουσα ΕΕΛ Βούλγαρη.<br><b>Από εδώ και πέρα: 100% ΦΥΣΙΚΗ ΡΟΗ (βαρύτητα) προς Κάμπο & Νέα ΕΕΛ!</b><extra></extra>",
-            name="Διασταύρωση Γαββαθά (Τέλος Άντλησης → Φυσική Ροή)",
+            name="Διασταύρωση Γαββαθά",
         ))
 
-    # Served settlements with exact coordinates
+    # Served settlements with concise non-colliding text positions
     served_pts = [
-        ("Άντισσα", COORDS["antissa"][0], COORDS["antissa"][1], 706, 280, "100% φυσική ροή (βαρύτητα) κατά μήκος οδικού άξονα"),
-        ("Τζίθρα", COORDS["tzithra"][0], COORDS["tzithra"][1], 4, 108, "Σύνδεση προς κόμβο Βούλγαρη & φυσική ροή προς Νέα ΕΕΛ"),
-        ("Λιώτα (Λυγερή)", COORDS["liota"][0], COORDS["liota"][1], 9, 85, "100% φυσική ροή (βαρύτητα) προς Διασταύρωση Κάμπου"),
-        ("Γαββαθάς", COORDS["gavvathas"][0], COORDS["gavvathas"][1], 59, 4, "Αντλιοστάσιο στην ανηφόρα έως Διαστ. Κάμπου → μετά φυσική ροή"),
+        ("Άντισσα", COORDS["antissa"][0], COORDS["antissa"][1], 706, 280, "100% φυσική ροή (βαρύτητα) κατά μήκος οδικού άξονα", "middle left"),
+        ("Τζίθρα", COORDS["tzithra"][0], COORDS["tzithra"][1], 4, 108, "Φυσική ροή προς Υπάρχουσα ΕΕΛ & αντλία έως Διαστ. Γαββαθά", "bottom right"),
+        ("Λιώτα", COORDS["liota"][0], COORDS["liota"][1], 9, 85, "100% φυσική ροή (βαρύτητα) προς Διασταύρωση Κάμπου", "middle left"),
+        ("Γαββαθάς", COORDS["gavvathas"][0], COORDS["gavvathas"][1], 59, 4, "Αντλιοστάσιο στην ανηφόρα έως Διαστ. Κάμπου → μετά φυσική ροή", "top left"),
     ]
-    fig_map.add_trace(ScatterMapTrace(
-        lat=[p[1] for p in served_pts], lon=[p[2] for p in served_pts],
-        mode="markers+text",
-        marker=dict(size=13, color="#0F2942"),
-        text=[p[0] for p in served_pts],
-        textposition="top right",
-        customdata=[[p[3], p[4], p[5]] for p in served_pts],
-        hovertemplate="<b>%{text}</b><br>Μόνιμοι 2021: %{customdata[0]}<br>Υψόμετρο: +%{customdata[1]} m<br>%{customdata[2]}<extra></extra>",
-        name="Εξυπηρετούμενοι Οικισμοί",
-    ))
+    for nm, lt, ln, pop21, elv, desc, tpos in served_pts:
+        fig_map.add_trace(ScatterMapTrace(
+            lat=[lt], lon=[ln], mode="markers+text",
+            marker=dict(size=13, color="#0F2942"),
+            text=[nm], textposition=tpos,
+            hovertemplate=f"<b>{nm}</b><br>Μόνιμοι 2021: {pop21}<br>Υψόμετρο: +{elv} m<br>{desc}<extra></extra>",
+            name=nm,
+        ))
 
-    # Dedicated highlight pin for Διασταύρωση Κάμπου (Transition to 100% Gravity Flow!)
+    # Dedicated highlight pin for Διασταύρωση Κάμπου
     fig_map.add_trace(ScatterMapTrace(
         lat=[COORDS["kampos"][0]], lon=[COORDS["kampos"][1]],
         mode="markers+text",
-        marker=dict(size=15, color="#0B5394"),
-        text=["Κάμπος / Διασταύρωση (Έναρξη Φυσικής Ροής)"],
+        marker=dict(size=14, color="#0B5394"),
+        text=["Κάμπος"],
         textposition="bottom left",
         hovertemplate="<b>Κάμπος — Κύρια Διασταύρωση (+45 m)</b><br>Μόνιμοι 2021: 30<br>Εδώ εκβάλλει ο αγωγός με αντλία του Γαββαθά.<br><b>Από εδώ και πέρα: 100% ΦΥΣΙΚΗ ΡΟΗ (βαρύτητα) προς τη Νέα ΕΕΛ!</b><extra></extra>",
-        name="Διασταύρωση Κάμπου (Μετάβαση σε Φυσική Ροή)",
+        name="Διασταύρωση Κάμπου",
     ))
 
-    # Candidate New Site A (exact user coordinates near Kampos with existing water building), Reservoir & Existing WWTP
+    # Candidate New Site A, Reservoir & Existing WWTP (concise non-overlapping labels)
     special_sites = [
-        ("ΝΕΑ ΘΕΣΗ Α – ΕΕΛ Κάμπου (υφιστ. κτίριο νερού)", COORDS["new_site"][0], COORDS["new_site"][1], "#1E8449", 18,
+        ("Νέα ΕΕΛ (Θέση Α)", "ΝΕΑ ΘΕΣΗ Α – ΕΕΛ Κάμπου (υφιστ. κτίριο νερού)", COORDS["new_site"][0], COORDS["new_site"][1], "#1E8449", 17, "top left",
          "39°16'27.99\"N 25°59'56.46\"E • Υφιστάμενο κτίριο/υποδομή νερού, δρόμος & ρεύμα • Δίπλα σε ελαιώνες"),
-        ("Ταμιευτήρας 18.000 m³ & Λεκάνη MAR", COORDS["reservoir"][0], COORDS["reservoir"][1], "#117864", 14,
+        ("Ταμιευτήρας / MAR", "Ταμιευτήρας 18.000 m³ & Λεκάνη MAR", COORDS["reservoir"][0], COORDS["reservoir"][1], "#117864", 14, "bottom right",
          "Άρδευση 195 στρ. ελαιώνα + 7.130 m³/έτος χειμερινός εμπλουτισμός MAR"),
-        ("Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης)", COORDS["existing"][0], COORDS["existing"][1], "#D35400", 14,
+        ("Υπάρχ. ΕΕΛ", "Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης)", COORDS["existing"][0], COORDS["existing"][1], "#D35400", 14, "middle right",
          "39°14'19.24\"N 25°59'47.42\"E • Πλημμυρική ζώνη Βούλγαρη • Πιλοτικό HYDROUSA"),
     ]
-    for nm, lt, ln, col, sz, desc in special_sites:
+    for short_lbl, nm, lt, ln, col, sz, tpos, desc in special_sites:
         fig_map.add_trace(ScatterMapTrace(
             lat=[lt], lon=[ln], mode="markers+text",
             marker=dict(size=sz, color=col),
-            text=[nm.split(" (")[0]],
-            textposition="top left" if "ΝΕΑ" in nm else "bottom right",
+            text=[short_lbl], textposition=tpos,
             hovertemplate=f"<b>{nm}</b><br>{desc}<extra></extra>",
             name=nm,
         ))
 
     # Excluded settlements (Article 4)
     excl_pts = [
-        ("Λάψαρνα (Εκτός – Αρχαιολ. Χώρος)", COORDS["lapsarna"][0], COORDS["lapsarna"][1], "4,3 km, αρχαιολογικός χώρος, 0 μόνιμοι → Στεγανοί βόθροι"),
-        ("Μονή Υψηλού (Εκτός – +510 m)", COORDS["moni"][0], COORDS["moni"][1], "5 μόνιμοι, εκτός λεκάνης → Αυτόνομο σύστημα Άρθρου 4"),
+        ("Λάψαρνα", "Λάψαρνα (Εκτός – Αρχαιολ. Χώρος)", COORDS["lapsarna"][0], COORDS["lapsarna"][1], "top right", "4,3 km, αρχαιολογικός χώρος, 0 μόνιμοι → Στεγανοί βόθροι"),
+        ("Μονή Υψηλού", "Μονή Υψηλού (Εκτός – +510 m)", COORDS["moni"][0], COORDS["moni"][1], "top left", "5 μόνιμοι, εκτός λεκάνης → Αυτόνομο σύστημα Άρθρου 4"),
     ]
-    fig_map.add_trace(ScatterMapTrace(
-        lat=[x[1] for x in excl_pts], lon=[x[2] for x in excl_pts], mode="markers+text",
-        marker=dict(size=11, color="#7F8C8D"),
-        text=[x[0].split(" (")[0] for x in excl_pts], textposition="top left",
-        customdata=[x[3] for x in excl_pts],
-        hovertemplate="<b>%{text}</b><br>%{customdata}<extra></extra>",
-        name="Εξαιρούμενοι Οικισμοί (Άρθρο 4)",
-    ))
+    for slbl, fnm, lt, ln, tpos, desc in excl_pts:
+        fig_map.add_trace(ScatterMapTrace(
+            lat=[lt], lon=[ln], mode="markers+text",
+            marker=dict(size=11, color="#7F8C8D"),
+            text=[slbl], textposition=tpos,
+            hovertemplate=f"<b>{fnm}</b><br>{desc}<extra></extra>",
+            name=fnm,
+        ))
 
     fig_map.update_layout(
-        **{_MAP_LAYOUT_KEY: dict(style=map_style, center=dict(lat=39.257, lon=25.986), zoom=12.1)},
-        margin=dict(l=0, r=0, t=5, b=115),
-        height=570,
-        legend=dict(orientation="h", yanchor="top", y=-0.03, xanchor="center", x=0.5, font=dict(size=11)),
+        **{_MAP_LAYOUT_KEY: dict(style=map_style, center=dict(lat=39.257, lon=25.986), zoom=11.75)},
+        margin=dict(l=0, r=0, t=4, b=4),
+        height=540,
+        showlegend=False,
     )
     show_plotly(fig_map)
+
+    # Clean 2-Column Legend below the Map (Left: Pipelines | Right: Points & Infrastructure)
+    st.markdown(
+        f"""
+        <div class="map-legend-grid">
+          <div class="map-legend-col">
+            <h4>Αγωγοί Συλλογής &amp; Επαναχρησιμοποίησης</h4>
+            <div class="leg-item"><span class="leg-line" style="background:#C0392B;"></span><span>Αγωγός με Αντλία (ανηφόρα): Γαββαθάς (+4 m) → Διαστ. Κάμπου ({d_ga_up:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#E74C3C;"></span><span>Αγωγός με Αντλία (ανηφόρα): Υπάρχουσα ΕΕΛ → Διαστ. Γαββαθά ({d_ex_up:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#1F618D;"></span><span>Φυσική Ροή (βαρύτητα): Άντισσα (+280 m) → Διαστ. Γαββαθά → Κάμπος ({d_an_k:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#2E86C1;"></span><span>Φυσική Ροή (βαρύτητα): Λιώτα (+85 m) → Διαστ. Κάμπου ({d_li_k:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#3498DB;"></span><span>Φυσική Ροή (βαρύτητα): Τζίθρα (+108 m) → Υπάρχουσα ΕΕΛ (+80 m) ({d_tz_ex:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#0B5394;height:6px;"></span><span><b>Κοινός Αγωγός ΜΕΤΑ τις Διασταυρώσεις</b> (100% Φυσική Ροή → Νέα ΕΕΛ, {d_k_eel:.1f} km)</span></div>
+            <div class="leg-item"><span class="leg-line" style="background:#1E8449;height:5px;"></span><span>Αγωγός Επαναχρησιμοποίησης (φυσική ροή ~{d_re_m:.0f} m): Νέα ΕΕΛ → Ταμιευτήρας &amp; MAR</span></div>
+          </div>
+          <div class="map-legend-col">
+            <h4>Οικισμοί, Κόμβοι &amp; Υποδομές ΕΕΛ</h4>
+            <div class="leg-item"><span class="leg-dot" style="background:#0F2942;"></span><span>Εξυπηρετούμενοι Οικισμοί (Άντισσα, Τζίθρα, Λιώτα, Γαββαθάς)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#C0392B;"></span><span>Διασταύρωση Γαββαθά (Τέλος Άντλησης Υπάρχ. ΕΕΛ → Φυσική Ροή)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#0B5394;"></span><span>Διασταύρωση Κάμπου (+45 m · Μετάβαση σε 100% Φυσική Ροή)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#1E8449;"></span><span><b>Νέα Θέση Α – ΕΕΛ Κάμπου</b> (υφιστ. κτίριο νερού, +28 m · 4,55/5)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#117864;"></span><span>Ταμιευτήρας 18.000 m³ &amp; Λεκάνη MAR (400 m²)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#D35400;"></span><span>Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης, +80 m · 3,15/5)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#7F8C8D;"></span><span>Εξαιρούμενοι Οικισμοί Άρθρου 4 (Λάψαρνα, Μονή Υψηλού)</span></div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if ok_osm:
         st.caption("Χάραξη αγωγών: Πραγματικό οδικό δίκτυο OpenStreetMap (OSRM) με βάση τις ακριβείς συντεταγμένες GPS των οικισμών και της νέας θέσης ΕΕΛ.")
@@ -722,39 +794,66 @@ if sec == 0:
 # SECTION 1: ELEVATION PROFILE, MULTICRITERIA & BOTTOM-UP AUGUST POPULATION
 # ==============================================================================
 elif sec == 1:
-    st.markdown('<div class="sec-title">1. Κατά Μήκος Υψομετρική Τομή (Φυσική Ροή vs Ανύψωση Γαββαθά έως τη Διασταύρωση)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec-title">1. Κατά Μήκος Υψομετρική Τομή Όλων των Οικισμών (Φυσική Ροή vs Ανύψωση έως τις Διασταυρώσεις)</div>', unsafe_allow_html=True)
 
     fig_el = go.Figure()
-    d_km = [0.0, 2.0, 4.1, 5.2, 5.5, 7.5]
-    e_m  = [280, 145, 45, 28, 26, 4]
-    fig_el.add_trace(go.Scatter(x=d_km, y=e_m, fill="tozeroy", fillcolor="rgba(210,190,160,0.32)",
-                                line=dict(color="#6D4C41", width=2), name="Ανάγλυφο εδάφους"))
-    fig_el.add_trace(go.Scatter(x=d_km[:4], y=e_m[:4], mode="lines+markers",
-                                line=dict(color="#1F618D", width=4.5), marker=dict(size=10), name="Φυσική ροή (Άντισσα → Διαστ. Κάμπου → Νέα ΕΕΛ)"))
-    fig_el.add_trace(go.Scatter(x=d_km[3:5], y=e_m[3:5], mode="lines+markers",
-                                line=dict(color="#1E8449", width=4.5), marker=dict(size=10), name="Φυσική ροή προς Ταμιευτήρα / MAR"))
-    fig_el.add_trace(go.Scatter(x=[7.5, 4.1], y=[4, 45], mode="lines+markers",
-                                line=dict(color="#C0392B", width=3.2, dash="dash"), marker=dict(size=9), name="Αγωγός με αντλία Γαββαθά → Διαστ. Κάμπου (μετά φυσική ροή!)"))
+    d_main = [0.0, 1.5, 2.7, 4.5, 5.8, 6.2, 8.0]
+    e_main = [280, 175, 105, 45,  28,  26,  4]
 
+    # Terrain fill
+    fig_el.add_trace(go.Scatter(
+        x=d_main, y=e_main, fill="tozeroy", fillcolor="rgba(210,190,160,0.30)",
+        line=dict(color="#6D4C41", width=1.8), name="Ανάγλυφο κύριου άξονα",
+    ))
+    # Main gravity trunk: Antissa -> Drop MH -> Gavvathas Junc -> Kampos Junc -> New Site A
+    fig_el.add_trace(go.Scatter(
+        x=d_main[:5], y=e_main[:5], mode="lines+markers",
+        line=dict(color="#1F618D", width=4.5), marker=dict(size=10),
+        name="Φυσική ροή κύριου άξονα (Άντισσα → Κάμπος → Νέα ΕΕΛ)",
+    ))
+    # Tributary 1 (Gravity): Tzithra (+108 m) -> Existing WWTP (+80 m)  &  Tributary 2 (Gravity): Liota (+85 m) -> Kampos (+45 m)
+    fig_el.add_trace(go.Scatter(
+        x=[0.8, 1.9, None, 3.65, 4.5], y=[108, 80, None, 85, 45], mode="lines+markers",
+        line=dict(color="#2E86C1", width=3.4), marker=dict(size=9),
+        name="Φυσική ροή κλάδων (Τζίθρα → Υπάρχ. ΕΕΛ & Λιώτα → Κάμπος)",
+    ))
+    # Pumped uphill branches: Existing WWTP (+80 m) -> Gavvathas Junc (+105 m)  &  Gavvathas (+4 m) -> Kampos (+45 m)
+    fig_el.add_trace(go.Scatter(
+        x=[1.9, 2.7, None, 8.0, 4.5], y=[80, 105, None, 4, 45], mode="lines+markers",
+        line=dict(color="#C0392B", width=3.2, dash="dash"), marker=dict(size=9),
+        name="Αγωγός με αντλία (Υπάρχ. ΕΕΛ → Διαστ. Γαββαθά & Γαββαθάς → Κάμπος)",
+    ))
+    # Reuse gravity pipe: New Site A (+28 m) -> Reservoir/MAR (+26 m)
+    fig_el.add_trace(go.Scatter(
+        x=d_main[4:6], y=e_main[4:6], mode="lines+markers",
+        line=dict(color="#1E8449", width=4.8), marker=dict(size=10),
+        name="Φυσική ροή προς Ταμιευτήρα / MAR",
+    ))
+
+    # Data-coordinate anchored annotations (axref='x', ayref='y') -> ZERO overlap on any screen size!
     el_annots = [
-        (0.0, 280, "Άντισσα (+280 m)", 58, -26),
-        (2.0, 145, "Φρεάτια Πτώσης (+145 m)", 72, -26),
-        (4.1, 45,  "Διασταύρωση Κάμπου (+45 m)<br>Έναρξη 100% Φυσικής Ροής", -15, -62),
-        (5.2, 28,  "ΝΕΑ ΕΕΛ Θέση Α (+28 m)", 18, -88),
-        (5.5, 26,  "Ταμιευτήρας (+26 m)", 72, -40),
-        (7.5, 4,   "Γαββαθάς (+4 m)", -48, -32),
+        (0.0,  280, "Άντισσα (+280 m)",              0.85, 312),
+        (1.5,  175, "Φρεάτια Πτώσης (+175 m)",        2.35, 228),
+        (0.8,  108, "Τζίθρα (+108 m)",                0.45, 50),
+        (1.9,  80,  "Υπάρχ. ΕΕΛ Βούλγαρη (+80 m)",    2.15, 22),
+        (2.7,  105, "Διαστ. Γαββαθά (+105 m)",        3.25, 168),
+        (3.65, 85,  "Λιώτα (+85 m)",                  4.20, 128),
+        (4.5,  45,  "Διαστ. Κάμπου (+45 m)<br>Έναρξη 100% Φυσικής Ροής", 5.35, 200),
+        (5.8,  28,  "ΝΕΑ ΕΕΛ Θέση Α (+28 m)",         6.25, 122),
+        (6.2,  26,  "Ταμιευτήρας (+26 m)",            7.05, 74),
+        (8.0,  4,   "Γαββαθάς (+4 m)",                7.65, 34),
     ]
-    for x0, y0, txt, ax, ay in el_annots:
+    for x0, y0, txt, tx, ty in el_annots:
         fig_el.add_annotation(
             x=x0, y=y0, text=f"<b>{txt}</b>", showarrow=True, arrowhead=2, arrowsize=0.9,
-            arrowcolor="#334E68", ax=ax, ay=ay,
-            bgcolor="rgba(255,255,255,0.93)", bordercolor="#BCCCDC", borderwidth=1, borderpad=3,
+            arrowcolor="#334E68", ax=tx, ay=ty, axref="x", ayref="y",
+            bgcolor="rgba(255,255,255,0.94)", bordercolor="#BCCCDC", borderwidth=1, borderpad=3,
             font=dict(size=11, color="#0F2942"),
         )
     fig_el.update_layout(
-        height=410,
-        margin=dict(l=55, r=30, t=50, b=55),
-        xaxis=dict(title="Ενδεικτική απόσταση κατά μήκος οδικού άξονα (km)", range=[-0.4, 8.1]),
+        height=460,
+        margin=dict(l=55, r=30, t=75, b=55),
+        xaxis=dict(title="Ενδεικτική απόσταση κατά μήκος συστήματος αγωγών (km)", range=[-0.4, 8.55]),
         yaxis=dict(title="Υψόμετρο (m Υ.Θ.)", range=[0, 345]),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5, font=dict(size=11)),
     )
