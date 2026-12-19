@@ -191,7 +191,8 @@ COORDS = {
     "kampos":     (39.269475, 25.988131),  # 39°16'10.11"N 25°59'17.27"E (Κάμπος / Κύρια Διασταύρωση)
     "new_site":   (39.274442, 25.999017),  # 39°16'27.99"N 25°59'56.46"E (Νέα Θέση Α – υφιστάμενο κτίριο νερού)
     "reservoir":  (39.272700, 26.002200),  # Παραπλεύρως Νέας Θέσης Α (~300 m) για Ταμιευτήρα 18.000 m³ & MAR
-    "lapsarna":   (39.278500, 26.018500),  # Λάψαρνα (Εκτός – Αρχαιολογικός χώρος)
+    "lapsarna":   (39.280853, 25.920522),  # 39°16′51,07″N 25°55′13,88″E (Παραλία Λαψάρνων – Εκτός, Αρχαιολ. Χώρος)
+    "pedino":     (39.265478, 25.933514),  # 39°15′55,72″N 25°56′00,65″E (Πεδινό – Εκτός λεκάνης, 10 κάτοικοι)
     "moni":       (39.222500, 25.948000),  # Μονή Υψηλού (Εκτός – +510 m)
 }
 
@@ -722,7 +723,7 @@ if sec == 0:
     special_sites = [
         ("Νέα ΕΕΛ (Θέση Α)", "ΝΕΑ ΘΕΣΗ Α – ΕΕΛ Κάμπου (υφιστ. κτίριο νερού)", COORDS["new_site"][0], COORDS["new_site"][1], "#1E8449", 17, "top left",
          "39°16'27.99\"N 25°59'56.46\"E • Υφιστάμενο κτίριο/υποδομή νερού, δρόμος & ρεύμα • Δίπλα σε ελαιώνες"),
-        ("Ταμιευτήρας / MAR", "Ταμιευτήρας 18.000 m³ & Λεκάνη MAR", COORDS["reservoir"][0], COORDS["reservoir"][1], "#117864", 14, "bottom right",
+        ("Ταμιευτήρας / MAR", "Ταμιευτήρας 18.000 m³ & Λεκάνη MAR", COORDS["reservoir"][0], COORDS["reservoir"][1], "#117864", 14, "bottom center",
          "Άρδευση 195 στρ. ελαιώνα + 7.130 m³/έτος χειμερινός εμπλουτισμός MAR"),
         ("Υπάρχ. ΕΕΛ", "Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης)", COORDS["existing"][0], COORDS["existing"][1], "#D35400", 14, "middle right",
          "39°14'19.24\"N 25°59'47.42\"E • Πλημμυρική ζώνη Βούλγαρη • Πιλοτικό HYDROUSA"),
@@ -738,8 +739,9 @@ if sec == 0:
 
     # Excluded settlements (Article 4)
     excl_pts = [
-        ("Λάψαρνα", "Λάψαρνα (Εκτός – Αρχαιολ. Χώρος)", COORDS["lapsarna"][0], COORDS["lapsarna"][1], "top right", "4,3 km, αρχαιολογικός χώρος, 0 μόνιμοι → Στεγανοί βόθροι"),
-        ("Μονή Υψηλού", "Μονή Υψηλού (Εκτός – +510 m)", COORDS["moni"][0], COORDS["moni"][1], "top left", "5 μόνιμοι, εκτός λεκάνης → Αυτόνομο σύστημα Άρθρου 4"),
+        ("Παραλία Λαψάρνων", "Παραλία Λαψάρνων (Εκτός – Αρχαιολ. Χώρος)", COORDS["lapsarna"][0], COORDS["lapsarna"][1], "top center", "39°16′51,07″N 25°55′13,88″E • 6,8 km από ΕΕΛ, αρχαιολογικός χώρος, 0 μόνιμοι → Στεγανοί βόθροι"),
+        ("Πεδινό", "Πεδινό (Εκτός λεκάνης – Άρθρο 4)", COORDS["pedino"][0], COORDS["pedino"][1], "bottom center", "39°15′55,72″N 25°56′00,65″E • 5,7 km από ΕΕΛ, 10 μόνιμοι, εκτός υδρολογικής λεκάνης → Αυτόνομα συστήματα"),
+        ("Μονή Υψηλού", "Μονή Υψηλού (Εκτός – +510 m)", COORDS["moni"][0], COORDS["moni"][1], "bottom center", "5 μόνιμοι, +510 m, εκτός λεκάνης → Αυτόνομο σύστημα Άρθρου 4"),
     ]
     for slbl, fnm, lt, ln, tpos, desc in excl_pts:
         fig_map.add_trace(ScatterMapTrace(
@@ -751,7 +753,7 @@ if sec == 0:
         ))
 
     fig_map.update_layout(
-        **{_MAP_LAYOUT_KEY: dict(style=map_style, center=dict(lat=39.257, lon=25.986), zoom=11.75)},
+        **{_MAP_LAYOUT_KEY: dict(style=map_style, center=dict(lat=39.256, lon=25.968), zoom=11.20)},
         margin=dict(l=0, r=0, t=4, b=4),
         height=540,
         showlegend=False,
@@ -780,7 +782,7 @@ if sec == 0:
             <div class="leg-item"><span class="leg-dot" style="background:#1E8449;"></span><span><b>Νέα Θέση Α – ΕΕΛ Κάμπου</b> (υφιστ. κτίριο νερού, +28 m · 4,55/5)</span></div>
             <div class="leg-item"><span class="leg-dot" style="background:#117864;"></span><span>Ταμιευτήρας 18.000 m³ &amp; Λεκάνη MAR (400 m²)</span></div>
             <div class="leg-item"><span class="leg-dot" style="background:#D35400;"></span><span>Υπάρχουσα ΕΕΛ Άντισσας (Βούλγαρης, +80 m · 3,15/5)</span></div>
-            <div class="leg-item"><span class="leg-dot" style="background:#7F8C8D;"></span><span>Εξαιρούμενοι Οικισμοί Άρθρου 4 (Λάψαρνα, Μονή Υψηλού)</span></div>
+            <div class="leg-item"><span class="leg-dot" style="background:#7F8C8D;"></span><span>Εξαιρούμενοι Οικισμοί Άρθρου 4 (Παραλία Λαψάρνων, Πεδινό, Μονή Υψηλού)</span></div>
           </div>
         </div>
         """,
