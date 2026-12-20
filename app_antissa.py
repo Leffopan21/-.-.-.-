@@ -3,6 +3,7 @@
 app_antissa.py — Ψηφιακή Πλατφόρμα Μηχανικού Σχεδιασμού ΕΕΛ
 Άντισσα – Τζίθρα – Κάμπος – Γαββαθάς – Λιώτα (Δήμος Δυτικής Λέσβου, 1.000 ΙΚ)
 ΑΠΘ — Τμήμα Μηχανολόγων Μηχανικών — Μάθημα Τ.Ε.Ν.Υ.Α. (2025–2026)
+Εκπόνηση: Ελευθέριος Π. | Διδάσκων: Β. Διαμαντής
 """
 import html
 import inspect
@@ -71,15 +72,16 @@ def fmt_sub_html(text: str) -> str:
     esc = _GEN_SUB_RE.sub(r"\1<sub>\2</sub>", esc)
     return esc
 
-def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last=False, col_widths=None):
+def render_table(headers, rows, right_cols=None, badge_cols=None, link_cols=None, highlight_last=False, col_widths=None):
     """Renders a crisp, full-width, wrap-friendly HTML engineering table (ZERO horizontal scrollbar)."""
     right_cols = set(right_cols or [])
     badge_cols = set(badge_cols or [])
+    link_cols = set(link_cols or [])
     col_widths = col_widths or []
 
     ths = ""
     for i, h in enumerate(headers):
-        al = "right" if i in right_cols else ("center" if i in badge_cols else "left")
+        al = "right" if i in right_cols else ("center" if (i in badge_cols or i in link_cols) else "left")
         w_style = f"width:{col_widths[i]};" if i < len(col_widths) and col_widths[i] else ""
         ths += f'<th style="text-align:{al};{w_style}">{fmt_sub_html(h)}</th>'
 
@@ -89,20 +91,30 @@ def render_table(headers, rows, right_cols=None, badge_cols=None, highlight_last
         row_cls = "tot-row" if (highlight_last and r_idx == n_rows - 1) else ("alt-row" if r_idx % 2 == 1 else "")
         tds = ""
         for c_idx, val in enumerate(row):
-            s = str(val)
-            al = "right" if c_idx in right_cols else ("center" if c_idx in badge_cols else "left")
-            if c_idx in badge_cols:
-                u = s.upper()
-                if "PASS" in u or "ΕΠΙΛΕΓΜ" in u or "ΒΕΛΤΙΣΤ" in u:
-                    cell_html = f'<span class="badge pass">{html.escape(s)}</span>'
-                elif "FAIL" in u or "ΑΠΟΡΡΙΠΤ" in u or "ΑΣΥΜΦΟΡ" in u:
-                    cell_html = f'<span class="badge fail">{html.escape(s)}</span>'
-                elif "WARN" in u or "CHECK" in u or "ΔΥΣΚΟΛ" in u:
-                    cell_html = f'<span class="badge warn">{html.escape(s)}</span>'
+            al = "right" if c_idx in right_cols else ("center" if (c_idx in badge_cols or c_idx in link_cols) else "left")
+            if c_idx in link_cols and isinstance(val, tuple) and len(val) == 2:
+                lbl_l, url_l = val
+                if url_l:
+                    cell_html = (
+                        f'<a href="{html.escape(url_l, quote=True)}" target="_blank" rel="noopener noreferrer" '
+                        f'style="color:#1B4F72;text-decoration:underline;font-weight:600;">{html.escape(lbl_l)}</a>'
+                    )
                 else:
-                    cell_html = html.escape(s)
+                    cell_html = f'<span style="color:#616E7C;font-style:italic;">{html.escape(lbl_l)}</span>'
             else:
-                cell_html = fmt_sub_html(s)
+                s = str(val)
+                if c_idx in badge_cols:
+                    u = s.upper()
+                    if "PASS" in u or "ΕΠΙΛΕΓΜ" in u or "ΒΕΛΤΙΣΤ" in u:
+                        cell_html = f'<span class="badge pass">{html.escape(s)}</span>'
+                    elif "FAIL" in u or "ΑΠΟΡΡΙΠΤ" in u or "ΑΣΥΜΦΟΡ" in u:
+                        cell_html = f'<span class="badge fail">{html.escape(s)}</span>'
+                    elif "WARN" in u or "CHECK" in u or "ΔΥΣΚΟΛ" in u:
+                        cell_html = f'<span class="badge warn">{html.escape(s)}</span>'
+                    else:
+                        cell_html = html.escape(s)
+                else:
+                    cell_html = fmt_sub_html(s)
             tds += f'<td style="text-align:{al};">{cell_html}</td>'
         trs += f'<tr class="{row_cls}">{tds}</tr>'
 
@@ -489,6 +501,7 @@ with st.sidebar:
 
     st.divider()
     st.caption(
+        "Εκπόνηση: Ελευθέριος Π.\n"
         "ΑΠΘ · Τμήμα Μηχανολόγων Μηχανικών\n"
         "Μάθημα: Τ.Ε.Ν.Υ.Α. (2025–2026)\n"
         "Διδάσκων: Β. Διαμαντής\n"
@@ -547,7 +560,7 @@ st.markdown(
 )
 
 # ------------------------------------------------------------------------------
-# 7 Colored Navigation Buttons — 4 on Top Row + 3 Evenly Centered on Bottom Row
+# 8 Colored Navigation Buttons — Perfectly Symmetric 4 + 4 Grid (NO Scrolling)
 # ------------------------------------------------------------------------------
 NAV_ITEMS = [
     (0, "1. Χάρτης & Αγωγοί"),
@@ -557,6 +570,7 @@ NAV_ITEMS = [
     (4, "5. Διπλό Stress Test"),
     (5, "6. Ταμιευτήρας & MAR"),
     (6, "7. Οικονομικά, ΑΠΕ & LCC"),
+    (7, "8. Εξοπλισμός, SCADA & Gantt"),
 ]
 
 st.markdown('<div class="nav-wrap-title">ΕΠΙΛΟΓΗ ΕΝΟΤΗΤΑΣ ΜΕΛΕΤΗΣ (ΟΛΕΣ ΑΜΕΣΑ ΟΡΑΤΕΣ — ΧΩΡΙΣ ΟΡΙΖΟΝΤΙΟ SCROLL)</div>', unsafe_allow_html=True)
@@ -570,11 +584,10 @@ for i in range(4):
             st.session_state.active_section = idx
             st.rerun()
 
-# Centered 3 buttons on Row 2 (0.5 | 1 | 1 | 1 | 0.5 spacing -> perfectly symmetric!)
-_, r2c1, r2c2, r2c3, _ = st.columns([0.5, 1, 1, 1, 0.5], gap="small")
-for col_obj, item_i in zip([r2c1, r2c2, r2c3], [4, 5, 6]):
-    idx, lbl = NAV_ITEMS[item_i]
-    with col_obj:
+row2_cols = st.columns(4, gap="small")
+for i in range(4):
+    idx, lbl = NAV_ITEMS[4 + i]
+    with row2_cols[i]:
         if st.button(lbl, key=f"nav_btn_{idx}", type="primary" if st.session_state.active_section == idx else "secondary", **_btn_w):
             st.session_state.active_section = idx
             st.rerun()
@@ -587,10 +600,10 @@ des_rows = [
     ["Προεπεξεργασία", "Περιστροφικό κόσκινο 3 mm (D=0,6 m, L=1,5 m) + Bypass + Αμμοσυλλέκτης 0,96 m³", f"t_grit = {fmt_gr(SIM['grit']['t_actual_min'],1)} min [2–5] • Q_air = 42 m³/h", "PASS" if 2 <= SIM['grit']['t_actual_min'] <= 8 else "CHECK"],
     ["Βιολογική (MLE 2×50%)", f"V_anox = {fmt_gr(b['V_anox'],1)} m³ + V_aer = {fmt_gr(b['V_aer'],1)} m³ (Σύνολο {fmt_gr(b['V_bio'],1)} m³, H=3,5 m)", f"OLR = {fmt_gr(b['OLR_bio'],3)} [0,1–0,3] • F/M = {fmt_gr(b['FM_vss'],3)} • SRT = {fmt_gr(b['SRT_d'],1)} d • MLSS = {fmt_gr(b['MLSS'],2)}", "PASS" if SIM["checks"]["OLR_ok"] and SIM["checks"]["SRT_ok"] else "WARN"],
     ["Απομάκρυνση Αζώτου", f"Προ-απονιτροποίηση MLE (IR = 250%, RAS = 100%), SF_nit = {fmt_gr(b['SF_nit'],2)}", f"TN_e = {fmt_gr(b['TN_e_mgL'],1)} mg/L ≤ 15,0 mg/L (ΚΥΑ Πίν. 1α)", "PASS" if SIM["checks"]["TN_limit_15_ok"] else "FAIL"],
-    ["Αερισμός & Φυσητήρας", f"1+1 K06-TD (4,0 kW, 370 mbar, VFD+DO) + {fvol_active['N_diff']} δίσκοι EPDM Ø346 mm", f"OD_max = {fmt_gr(a['O2_max']['od_net'],1)} kgO₂/d • P_max = {fmt_gr(a['O2_max']['P_kW'],2)} kW • q_diff = {fmt_gr(a['q_diff_avg'],2)}–{fmt_gr(a['q_diff_max'],2)} m³/h", "PASS" if a["q_diff_avg"] >= 2.0 else "WARN"],
+    ["Αερισμός & Φυσητήρας", f"1+1 FPZ K06-TD (4,0 kW, 370 mbar, VFD+DO) + {fvol_active['N_diff']} δίσκοι EPDM Ø346 mm", f"OD_max = {fmt_gr(a['O2_max']['od_net'],1)} kgO₂/d • P_max = {fmt_gr(a['O2_max']['P_kW'],2)} kW • q_diff = {fmt_gr(a['q_diff_avg'],2)}–{fmt_gr(a['q_diff_max'],2)} m³/h", "PASS" if a["q_diff_avg"] >= 2.0 else "WARN"],
     ["Δευτεροβάθμια Καθίζηση", f"Κυκλική D = {fmt_gr(cl['D'],1)} m, H = {fmt_gr(cl['H'],1)} m (A = {fmt_gr(cl['A'],1)} m², V = {fmt_gr(cl['V'],1)} m³)", f"SOR_peak = {fmt_gr(cl['SOR_peak_notes'],1)} ≤ 32 m³/m²·d • SLR_peak = {fmt_gr(cl['SLR_peak'],2)} ≤ 7 kg/m²·h", "PASS" if SIM["checks"]["SOR_peak_ok"] and SIM["checks"]["SLR_peak_ok"] else "FAIL"],
-    ["Απολύμανση NaOCl (v2)", f"Μαίανδρος 6 καναλιών V = {fmt_gr(dis['V_chl'],1)} m³ (L/W = {fmt_gr(dis['LW_ratio'],1)} ≥ 40)", f"t_peak = {fmt_gr(dis['t_peak_min'],1)} min ≥ 30 • C·t_peak = {fmt_gr(dis['Ct_peak'],1)} ≥ 30 • C_res = 0,85 mg/L (<1,0 FAO 29)", "PASS" if SIM["checks"]["Chl_Ct_ok"] else "FAIL"],
-    ["Γραμμή Ιλύος", "Παχυντής Ø2,0 m (0,8% → 2,5% DS) + 4 Στεγασμένες Ηλιακές Κλίνες 80 m²", f"WAS = {fmt_gr(b['dX_WAS_kgd'],1)} kg/d → Κέικ 30% DS: {fmt_gr(sl['cake_t_yr'],1)} t/έτος (Συγκομποστοποίηση)", "PASS"],
+    ["Απολύμανση NaOCl (Οριστική)", f"Μαίανδρος 6 καναλιών V = {fmt_gr(dis['V_chl'],1)} m³ (L/W = {fmt_gr(dis['LW_ratio'],1)} ≥ 40)", f"t_peak = {fmt_gr(dis['t_peak_min'],1)} min ≥ 30 • C·t_peak = {fmt_gr(dis['Ct_peak'],1)} ≥ 30 • C_res = 0,85 mg/L (<1,0 FAO 29)", "PASS" if SIM["checks"]["Chl_Ct_ok"] else "FAIL"],
+    ["Γραμμή Ιλύος", "Παχυντής Ø2,0 m (0,8% → 2,5% DS) + 4 Στεγασμένες Ηλιακές Κλίνες 80 m²", f"WAS = {fmt_gr(b['dX_WAS_kgd'],1)} kg/d → Αφυδ. ιλύς 30% DS: {fmt_gr(sl['cake_t_yr'],1)} t/έτος (Συγκομποστοποίηση)", "PASS"],
 ]
 
 # ==============================================================================
@@ -796,8 +809,9 @@ if sec == 0:
         '<div class="tech-note olive"><b>Σύνδρομο N.I.M.B.Y. & Υφιστάμενη ΕΕΛ Βούλγαρη:</b> '
         'Η μεταφορά στον χαμηλό Κάμπο (+28 m) απομακρύνει την ΕΕΛ >400 m από σπίτια & την τουριστική παραλία του Γαββαθά, '
         'αποφεύγει την πλημμυρική τρωτότητα του Βούλγαρη, αξιοποιεί τη θετική εμπειρία του πιλοτικού <b>HYDROUSA</b> και μετατρέπει '
-        'τους ελαιοπαραγωγούς σε συμμάχους (νερό με 0,25 €/m³). Τα τυροκομικά λύματα (π.χ. Τυροκομείο Θυμέλης) υπάγονται σε υποχρεωτική '
-        'προεπεξεργασία στην πηγή (Άρθρο 14 Οδηγίας 2024/3019).</div>',
+        'τους ελαιοπαραγωγούς σε συμμάχους (νερό με 0,25 €/m³). Προβλέπονται <b>διαπλάτυνση οδού πρόσβασης (≥4,5–5 m)</b> για ασφαλή διέλευση βυτιοφόρου, '
+        'έλεγχος ζώνης υγειονομικής προστασίας (<b>Π.Δ. 51/2007</b>) σε περίπτωση ενεργής υδρευτικής γεώτρησης στη Θέση Α, καθώς και υποχρεωτική '
+        'προεπεξεργασία στην πηγή με <b>τακτικούς/αιφνιδιαστικούς ελέγχους ΔΕΥΑΛ στο φρεάτιο σύνδεσης του Τυροκομείου Θυμέλης</b> (Άρθρο 14 Οδηγίας 2024/3019).</div>',
         unsafe_allow_html=True,
     )
 
@@ -895,7 +909,7 @@ elif sec == 1:
             ["Τουριστικά καταλύματα & ταβέρνες Γαββαθά", "85", "12,8", "Παραθαλάσσια τουριστική ζώνη Γαββαθά"],
             ["2 νέα καταστήματα εστίασης / αναψυχής", "45", "6,8", "2 × 90 πελάτες/ημ × 0,25 ΙΚ/πελάτη (Metcalf & Eddy 2003)"],
             ["Glamping 5* στη Λιώτα (22 σκηνές + πισίνες/χαμάμ)", "65", "9,8", "Πραγματική τουριστική επένδυση στην περιοχή Λιώτας"],
-            ["ΣΥΝΟΛΟ ΡΕΑΛΙΣΤΙΚΗΣ ΑΙΧΜΗΣ ΑΥΓΟΥΣΤΟΥ", "1.143", "171,5", "Καλύπτεται 100% από την ΕΕΛ v2 (όριο αντοχής 1.425 ΙΚ → +282 ΙΚ περιθώριο)"],
+            ["ΣΥΝΟΛΟ ΡΕΑΛΙΣΤΙΚΗΣ ΑΙΧΜΗΣ ΑΥΓΟΥΣΤΟΥ", "1.143", "171,5", "Καλύπτεται 100% από την οριστική ΕΕΛ (όριο αντοχής 1.425 ΙΚ → +282 ΙΚ περιθώριο)"],
         ],
         right_cols={1, 2},
         highlight_last=True,
@@ -906,7 +920,7 @@ elif sec == 1:
 # SECTION 2: UNIT DESIGN SUMMARY & FULL 14 COMPLIANCE CHECKS
 # ==============================================================================
 elif sec == 2:
-    st.markdown('<div class="sec-title">1. Συνοπτικός Πίνακας Διαστασιολόγησης Μονάδων ΕΕΛ (Έκδοση v2)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec-title">1. Συνοπτικός Πίνακας Διαστασιολόγησης Μονάδων ΕΕΛ (Οριστικός Σχεδιασμός)</div>', unsafe_allow_html=True)
     render_table(
         ["Μονάδα Επεξεργασίας", "Διαστάσεις / Εξοπλισμός", "Δείκτες Λειτουργίας", "Έλεγχος"],
         des_rows,
@@ -976,7 +990,14 @@ elif sec == 3:
     )
     show_plotly(fig_hp)
 
-    st.markdown('<div class="sec-title">2. 24ωρη Υδρογραφική Παροχή & Ισχύς Φυσητήρα K06-TD (VFD + Αισθητήρας DO)</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="tech-note"><b>Υδραυλική Επαλήθευση 100% Φυσικής Ροής:</b> Ο συλλεκτήρας Κάμπου (1,6 km, κλίση 0,80–0,88%) '
+        'τροφοδοτεί φυσικά το φρεάτιο εισόδου (+29,60 m), οι εσωτερικές συνδέσεις DN160–200 έχουν απώλειες μόλις 1–3 cm, '
+        'ενώ ο αγωγός εξόδου προς τον Ταμιευτήρα (336 m, <b>HDPE DN160</b>) παρουσιάζει ολικές απώλειες <b>0,24 m ≤ 0,45 m (PASS)</b>.</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sec-title">2. 24ωρη Υδρογραφική Παροχή & Ισχύς Φυσητήρα FPZ K06-TD (VFD + Αισθητήρας DO)</div>', unsafe_allow_html=True)
     fig_vfd = make_subplots(specs=[[{"secondary_y": True}]])
     hrs = [f"{h:02d}:00" for h in a["hours"]]
     fig_vfd.add_trace(go.Bar(x=hrs, y=a["Q_24h"], name="Ωριαία Παροχή Q(t) [m³/h]", marker_color="rgba(31,97,141,0.26)"), secondary_y=True)
@@ -999,7 +1020,7 @@ elif sec == 3:
 # SECTION 4: DUAL STRESS TEST (FORWARD v1 vs v2 + REVERSE 2x50% MODULAR)
 # ==============================================================================
 elif sec == 4:
-    st.markdown('<div class="sec-title">1. Εμπρόσθιο Stress Test Υπερφόρτισης (500–1.800 ΙΚ) — Σύγκριση v1 vs Βελτιστοποιημένης v2</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec-title">1. Εμπρόσθιο Stress Test Υπερφόρτισης (500–1.800 ΙΚ) — Αρχικός vs Οριστικός Σχεδιασμός</div>', unsafe_allow_html=True)
 
     pe_f = np.linspace(500, 1800, 40)
     fvol_v1 = dict(FIXED_VOLS_V2); fvol_v1.update({"W_chl": 0.50, "L_channel": 3.40})
@@ -1016,14 +1037,14 @@ elif sec == 4:
     fig_fs = go.Figure()
     fig_fs.add_vrect(x0=500, x1=1425, fillcolor="rgba(30,111,80,0.08)", line_width=0)
     fig_fs.add_vrect(x0=1425, x1=1800, fillcolor="rgba(184,50,39,0.09)", line_width=0)
-    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v1, name="Αρχική v1 Χλωρίωση (10,2 m³ — bottleneck 1.110 ΙΚ)", line=dict(color="#E67E22", dash="dot", width=2.5)))
-    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v2, name="Βελτιστοποιημένη v2 Χλωρίωση (13,1 m³)", line=dict(color="#B83227", dash="dash", width=3.0)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v1, name="Αρχική Χλωρίωση (10,2 m³ — όριο 1.110 ΙΚ)", line=dict(color="#E67E22", dash="dot", width=2.5)))
+    fig_fs.add_trace(go.Scatter(x=pe_f, y=ct_v2, name="Οριστική Χλωρίωση (13,1 m³ — όριο 1.425 ΙΚ)", line=dict(color="#B83227", dash="dash", width=3.0)))
     fig_fs.add_trace(go.Scatter(x=pe_f, y=sor_f, name="Δευτ. Καθίζηση SOR<sub>peak</sub> (% ορίου 32)", line=dict(color="#0F2942", width=2.8)))
     fig_fs.add_trace(go.Scatter(x=pe_f, y=olr_f, name="Βιολογική OLR (% ορίου 0,30)", line=dict(color="#1E6F50", width=2.8)))
     fig_fs.add_hline(y=100, line_color="#111111", line_dash="dot", line_width=1.8)
     fig_fs.add_vline(x=1143, line_color="#6C3483", line_dash="dashdot", line_width=1.8)
 
-    fig_fs.add_annotation(x=820, y=158, text="<b>Ζώνη Πλήρους Συμμόρφωσης v2 (≤ 1.425 ΙΚ)</b>", showarrow=False, font=dict(size=11, color="#137333"), bgcolor="rgba(255,255,255,0.85)")
+    fig_fs.add_annotation(x=820, y=158, text="<b>Ζώνη Πλήρους Συμμόρφωσης (≤ 1.425 ΙΚ)</b>", showarrow=False, font=dict(size=11, color="#137333"), bgcolor="rgba(255,255,255,0.85)")
     fig_fs.add_annotation(x=1610, y=158, text="<b>Υπερφόρτιση (> 1.425 ΙΚ)</b>", showarrow=False, font=dict(size=11, color="#A50E0E"), bgcolor="rgba(255,255,255,0.85)")
     fig_fs.add_annotation(x=1143, y=42, text="<b>Αύγουστος: 1.143 ΙΚ</b>", showarrow=False, xshift=58, font=dict(size=11, color="#6C3483"), bgcolor="rgba(255,255,255,0.92)", bordercolor="#6C3483", borderwidth=1)
     fig_fs.add_annotation(x=540, y=104, text="Όριο 100% Σχεδιασμού", showarrow=False, xanchor="left", font=dict(size=10, color="#111111"))
@@ -1164,6 +1185,22 @@ elif sec == 6:
         unsafe_allow_html=True,
     )
 
+    V_in = V_out / 0.97
+    rev_sewer = V_in * 0.65
+    rev_irr = 39062.5 * 0.25
+    rev_tot = rev_sewer + rev_irr
+    surplus_yr = rev_tot - opex_pv
+    cov_opex_pct = (rev_tot / max(opex_pv, 1.0)) * 100.0
+    st.markdown(
+        f'<div class="tech-note olive"><b>Οικονομική Αυτοτέλεια ΔΕΥΑΛ (Ζωντανός Υπολογισμός):</b> '
+        f'Συνολικά προβλεπόμενα έσοδα <b>{fmt_gr(rev_tot,0)} €/έτος</b> (τέλη αποχέτευσης 0,65 €/m³: {fmt_gr(rev_sewer,0)} € + '
+        f'πώληση ανακτημένου αρδευτικού νερού 0,25 €/m³: {fmt_gr(rev_irr,0)} €) → '
+        f'<b>Καθαρό ετήσιο πλεόνασμα {("+" if surplus_yr>=0 else "")}{fmt_gr(surplus_yr,0)} €/έτος ({fmt_gr(cov_opex_pct,0)}% κάλυψη OPEX)</b>. '
+        f'Το ανακτημένο νερό διανέμεται σε ξεχωριστό ιώδες δίκτυο (ποτέ ανάμειξη με πόσιμο) και είναι άμεσα ανταγωνιστικό έναντι '
+        f'κόστους άντλησης ιδιωτικών γεωτρήσεων (0,15–0,35 €/m³ + αποτροπή υφαλμύρινσης & δωρεάν 2,62 kg N/στρ.).</div>',
+        unsafe_allow_html=True,
+    )
+
     st.markdown(f'<div class="sec-title">2. Τεχνοοικονομική Σύγκριση 5 Εναλλακτικών ΑΠΕ (Ζήτηση = 44.530 kWh/έτος, Τιμή = {fmt_gr(p_elec,2)} €/kWh)</div>', unsafe_allow_html=True)
     pv_net = 41250 * p_elec * 0.78 - 350
     w1_net = 14892 * p_elec * 0.88 - 900
@@ -1182,6 +1219,15 @@ elif sec == 6:
         right_cols={1, 2, 3, 4, 5},
         badge_cols={6},
         col_widths=["35%", "10%", "12%", "9%", "12%", "10%", "12%"],
+    )
+
+    st.markdown(
+        '<div class="tech-note"><b>Σκόπιμη Επιλογή Διασυνδεδεμένου Συστήματος Net-Billing (Αδήριτη Κάλυψη 24/365):</b> '
+        'Παρότι το Φ/Β σύστημα των 25 kWp καλύπτει ετησίως το 92,6% της ζήτησης, <b>δεν επιλέγεται πλήρης ενεργειακή αυτονόμηση (off-grid)</b>. '
+        'Η αδιάλειπτη λειτουργία 24/365 της βιολογικής βαθμίδας εκτός δικτύου θα απαιτούσε >45–50 kWp Φ/Β, μπαταρίες λιθίου ≥350–450 kWh '
+        'και εφεδρικό Η/Ζ (εκτοξεύοντας το κόστος από 27.500 € σε >180.000–220.000 €). Η διασύνδεση ΔΕΔΔΗΕ + UPS 3 kVA για PLC/SCADA '
+        'εξασφαλίζει μέγιστη αξιοπιστία με απόσβεση μόλις 4,1 έτη.</div>',
+        unsafe_allow_html=True,
     )
 
     st.markdown('<div class="sec-title">3. Ανάλυση Κύκλου Ζωής (LCC 25ετίας, i = 4%) Κλάδου Τζίθρας (0,5 km)</div>', unsafe_allow_html=True)
@@ -1205,3 +1251,89 @@ elif sec == 6:
         file_name=f"EEL_Antissa_{PE_sim}PE.csv",
         mime="text/csv",
     )
+
+# ==============================================================================
+# SECTION 7: SELECTED H/M EQUIPMENT (APPENDIX A), SCADA IP68 & 24-MONTH GANTT
+# ==============================================================================
+elif sec == 7:
+    st.markdown('<div class="sec-title">1. Επιλεγμένος Βιομηχανικός Η/Μ Εξοπλισμός, Αυτοματισμοί & Φ/Β (Ενδεικτικές Τιμές 2026)</div>', unsafe_allow_html=True)
+
+    eq_rows = [
+        ["HUBER SE (Γερμανία)", "Περιστροφικό Κόσκινο 3 mm — ROTAMAT® Ro1", "AISI 316L, D=0,60 m, L=1,50 m, πλύση/συμπίεση + εσχάρα bypass 10 mm", "24.000 €",
+         ("huber-se.com/rotamat-ro1", "https://www.huber-se.com/products/detail/huber-fine-screen-rotamat-ro1/")],
+        ["Aqseptence / Noggerath®", "Αεριζόμενος Αμμοσυλλέκτης — Noggerath® TOP", "AISI 304/316 (2,0×0,8×0,6 m, 0,96 m³, t=3,69 min), κοχλίας άμμου, Qair=42 m³/h", "24.000 €",
+         ("passavant-geiger.com", "https://www.passavant-geiger.com/en/product/noggerath-combined-units-top-top-f")],
+        ["FPZ S.p.A. (Ιταλία)", "Φυσητήρες Πλευρικού Καναλιού — SCL K06-TD (1+1)", "4,0 kW (IE3, oil-free, 370 mbar, 130,5 Nm³/h) + φυσητήρας αμμοσυλλέκτη 0,75 kW", "11.500 €",
+         ("fpz.com/blowers", "https://www.fpz.com/side-channel-blowers/")],
+        ["Jäger Umwelt-Technik", "Δίσκοι Διαχύτες EPDM — JETFLEX® HD 340 (34 τεμ.)", "2×17 δίσκοι Ø346 mm (Modular 2×50%), εύρος 2–10 Nm³/h, συλλέκτες AISI 316L/PP", "12.500 €",
+         ("jaeger-envirotech.com (PDF)", "https://jaeger-envirotech.com/wp-content/uploads/dokumente/JetFlex%C2%AE-HD-340-DE-2025.pdf")],
+        ["Xylem — Flygt (Ελλάδα)", "Αναδευτήρες & Αντλίες Λυμάτων — Flygt N-3000", "2 αναδευτήρες προ-ανοξικής (0,75 kW), RAS/IR/WAS (1+1) & αντλιοστ. Γαββαθά/Τζίθρας", "62.000 €*",
+         ("xylem.com/el-gr/flygt", "https://www.xylem.com/el-gr/products--services/pumps-packaged-pump-systems/pumps/submersible-pumps/wastewater-pumps/n-technology-pumps/")],
+        ["ProMinent GmbH", "Σταθμός Δοσομέτρησης NaOCl — DULCODOS® (1+1)", "2 δοσομετρικές αντλίες μεμβράνης (NaOCl 12,5%, 6,43 L/d), δεξαμενή 500 L + λεκάνη 110%", "12.000 €",
+         ("prominent.com/dulcodos", "https://www.prominent.com/en/Products/Products/Metering-Systems/Metering-Systems-for-Liquids/p-dulcodos-panel-dswc.html")],
+        ["Ελληνικές Μεταλλικές Κατασκ.", "Γέφυρα Ξέστρας Ø5,5 m & Μηχανισμός Παχυντή Ø2,0 m", "Περιστρεφόμενη γέφυρα καθίζησης (AISI 304, V-notch) & αργόστροφος αναδευτήρας παχυντή", "58.000 €",
+         ("Ειδική κατασκευή (RFQ)", None)],
+        ["Siemens AG (Ελλάδα)", "Κεντρικός Έλεγχος — SIMATIC S7-1200 + HMI 10″", "PLC S7-1200, HMI 10″, 4G/SMS WinCC SCADA στη ΔΕΥΑΛ, UPS 3 kVA & ηλεκτρ. πίνακας", "18.500 €",
+         ("siemens.com/s7-1200", "https://www.siemens.com/en-us/products/simatic/s7-1200-g2/")],
+        ["Danfoss A/S (Ελλάδα)", "Μετατροπέας Συχνότητας — VLT® AQUA Drive FC 202", "4,0 kW (1+1, IP55), ενσωματωμένο PID για DO = 2,0 mg/L (−24,5%) & air flexing", "4.500 €",
+         ("danfoss.com/fc-202", "https://www.danfoss.com/en/products/dds/low-voltage-drives/vlt-drives/vlt-aqua-drive-fc-202/")],
+        ["Endress+Hauser", "Promag W 400 (2×), pH/ORP CPS11E & Cerabar", "2 ηλεκτρομαγν. παροχόμετρα IP68, Memosens pH/ORP (ανοξική/τυρόγαλα) & πίεση αέρα", "14.500 €",
+         ("endress.com/promag-w400", "https://www.endress.com/en/field-instruments-overview/flow-measurement-product-overview/electromagnetic-flowmeter-promag-w400-5w4c")],
+        ["Hach (Ευρώπη)", "Αναλυτές IP68 — LDO2 sc, Solitax sc & CL17sc", "Οπτικός αισθητήρας DO, MLSS με υαλοκαθαριστήρα & online DPD χλωρίου (ΚΥΑ Άρ. 12)", "13.500 €",
+         ("hach.com/cl17sc (PDF)", "https://cdn.hach.com/7FYZVWYB/at/8fxxnw8q83mmx8r8tj3tbbw/DOC0535335300-CL17sc-Analyser.pdf")],
+        ["VEGA Grieshaber KG", "Ραντάρ Στάθμης 80 GHz — VEGAPULS C 21 (3×)", "Ανέπαφη μέτρηση (±2 mm, IP68) ταμιευτήρα 18.000 m³ (προστασία 10%) & αντλιοστασίων", "4.000 €",
+         ("vega.com/vegapuls", "https://www.vega.com/en/products/product-catalog/level/radar/vegapuls")],
+        ["AZUD (Ισπανία / Ελλάδα)", "Αυτοκαθαριζόμενο Φίλτρο — HELIX AUTOMATIC 200", "Φίλτρανση δίσκων 130 μm (120 mesh) με αυτόματη έκπλυση ΔP για προστασία σταλλακτών", "8.500 €",
+         ("azud.com/helix-200", "https://azud.com/en/productos/azud-helix-automatic-200/")],
+        ["SMA Solar Technology", "Φ/Β Net-Billing 25 kWp — Sunny Tripower X 25", "Τριφασικός inverter 25 kW (3 MPPT, Modbus) + 44 πλαίσια 570 Wp (41.250 kWh/έτος)", "27.500 €",
+         ("sma.de/tripower-x-25", "https://www.sma.de/en/products/solar-inverters/sunny-tripower-x-25")],
+    ]
+    render_table(
+        ["Κατασκευαστής", "Μοντέλο / Σύστημα", "Συνοπτικές Προδιαγραφές", "Ενδ. Τιμή", "Επίσημος Σύνδεσμος"],
+        eq_rows,
+        right_cols={3},
+        link_cols={4},
+        col_widths=["17%", "23%", "36%", "9%", "15%"],
+    )
+    st.caption("*Το ποσό Xylem–Flygt επιμερίζεται σε 40.000 € (αναδευτήρες/RAS/IR), 8.000 € (WAS) και 14.000 € (αντλιοστάσια Γαββαθά/Τζίθρας), σε 100% συμφωνία με τον Πίνακα CAPEX (1,58 εκ. €).")
+
+    st.markdown('<div class="sec-title">2. Κύριοι Βρόχοι SCADA IP68 & Πρωτόκολλο 4 Επιπέδων Πρόληψης Έμφραξης</div>', unsafe_allow_html=True)
+    render_table(
+        ["Επίπεδο / Βρόχος Ελέγχου", "Όργανο / Μηχανισμός", "Setpoint / Συχνότητα", "Ασφαλιστική Δικλείδα (Failsafe)"],
+        [
+            ["1. Προεπεξεργασία (Κόσκινο 3 mm)", "Διαφορικός αισθητήρας Δh + backwash", "Αυτόματη πλύση ανά Δh ή 30 min", "Χειροκίνητη εσχάρα bypass (b=10 mm) σε υπερχείλιση"],
+            ["2. Αερισμός & Δίσκοι EPDM", "Hach LDO2 sc + Danfoss VFD FC 202", "PID σε DO = 2,0 mg/L • air flexing 10 min/εβδ.", "Κατώτατο όριο VFD 45% (q_diff ≥ 2,0) · alarm ΔP > 400 mbar"],
+            ["3. Χλωρίωση NaOCl (ΚΥΑ Άρ. 12)", "E+H Promag W 400 + Hach CL17sc (DPD)", "Flow-paced + PID σε C_res = 0,85 mg/L", "Αυτόματο κλείσιμο βάνας εκροής αν C_res <0,50 ή >1,00 mg/L"],
+            ["4. Έλεγχος Πηγής (Άρθρο 14)", "E+H Memosens pH/ORP + έλεγχοι ΔΕΥΑΛ", "Συνεχής παρακολούθηση (alarm pH < 6,5)", "Άμεσο SMS alarm για τυρόγαλα + δειγματοληψία φρεατίου"],
+            ["5. Άρδευση & Λεκάνη MAR", "Φίλτρο AZUD 130 μm + ραντάρ VEGA + 2 πιεζ.", "Κύκλοι MAR 7d διαβροχή / 7d ξήρανση", "Stop αντλιών < 1.800 m³ (10% ασφάλεια) · απόξεση άμμου/έτος"],
+        ],
+        col_widths=["22%", "24%", "24%", "30%"],
+    )
+
+    st.markdown('<div class="sec-title">3. Χρονοδιάγραμμα Υλοποίησης Έργου (Διάγραμμα Gantt — 24 Μήνες, Εντός Προθεσμίας 2035)</div>', unsafe_allow_html=True)
+    gantt_phases = [
+        ("Φάση 6: Δοκιμαστική Λειτουργία, Εκπαίδευση & Άδεια ΚΥΑ 145116", 21, 3, "#1E6F50", "Μήνες 22–24"),
+        ("Φάση 5: Η/Μ Εξοπλισμός, PLC/SCADA (VFD) & Φ/Β 25 kWp",           16, 5, "#D97706", "Μήνες 17–21"),
+        ("Φάση 4: Δίκτυα Συλλογής (5 Οικισμοί) & Ιώδες Αρδευτικό",          9, 9, "#2E86C1", "Μήνες 10–18"),
+        ("Φάση 3: Πολιτικά Έργα ΕΕΛ, Ταμιευτήρας 18.000 m³ & MAR",          8, 10, "#1B4366", "Μήνες 9–18"),
+        ("Φάση 2: Ένταξη ΕΣΠΑ (ΠΕΠ Β. Αιγαίου) & Δημοπράτηση",              3, 5, "#B7791F", "Μήνες 4–8"),
+        ("Φάση 1: Οριστικές Μελέτες, ΜΠΕ & Υδρογεωλογική MAR",              0, 4, "#0F2942", "Μήνες 1–4"),
+    ]
+    fig_g = go.Figure()
+    for ph_lbl, st_m, dur_m, col_g, txt_g in gantt_phases:
+        fig_g.add_trace(go.Bar(
+            y=[ph_lbl], x=[dur_m], base=[st_m], orientation="h",
+            marker=dict(color=col_g, line=dict(color="white", width=1.2)),
+            text=[f"<b>{txt_g}</b>"], textposition="inside", insidetextanchor="middle",
+            textfont=dict(color="white", size=11),
+            hovertemplate=f"<b>{ph_lbl}</b><br>{txt_g} (Διάρκεια: {dur_m} μήνες)<extra></extra>",
+            showlegend=False,
+        ))
+    fig_g.update_layout(
+        height=350,
+        margin=dict(l=15, r=20, t=20, b=45),
+        xaxis=dict(title="Μήνες Υλοποίησης (Σύνολο: 24 Μήνες)", range=[0, 24.5], dtick=2, tickprefix="M"),
+        yaxis=dict(automargin=True),
+        plot_bgcolor="#FAFBFD",
+    )
+    show_plotly(fig_g)
